@@ -1551,7 +1551,7 @@ message is dropped; `tests/test_boards.py` checks the longest `INFO` line). A
 reply without a `BOARD` line comes from older firmware, and the app doesn't assume
 a board for it (see
 [How the app finds the device and its board](#how-the-app-finds-the-device-and-its-board)). Keep `maxProtocol` in `daemon/src/usb-transport.ts`
-equal to `kDeviceProtocol` in the firmware. A join attempt in
+and `DEVICE_PROTOCOL` in `tools/device.py` equal to `kDeviceProtocol` in the firmware. A join attempt in
 progress pauses for the scan and resumes when it ends. The settings page reads
 the merged list from `GET /api/wifi/networks`. While the device reports a saved
 network that it hasn't joined, the daemon re-reads `i` every five seconds so the

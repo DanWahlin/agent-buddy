@@ -1,6 +1,7 @@
 import time
 import io
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from tools.device import (DEVICE_PROTOCOL, NonResettingSerial, read_frame_end, parse_memory, validate_memory,
@@ -148,6 +149,12 @@ class ControlPort:
 
 
 class ModeCommandTests(unittest.TestCase):
+    def test_knows_the_firmware_protocol(self):
+        header = Path(__file__).resolve().parents[1] / "firmware/AgentCompanion/src/DeviceCommands.h"
+        match = re.search(r"constexpr unsigned kDeviceProtocol = (\d+);", header.read_text())
+        self.assertIsNotNone(match)
+        self.assertEqual(DEVICE_PROTOCOL, int(match.group(1)))
+
     def test_negotiates_before_sending(self):
         port = ControlPort([b"INFO protocol=1 uptime_ms=123\n", b"COMMAND accepted=working\n"])
         request_mode(port, "working")
