@@ -37,6 +37,52 @@ function pack(id = 'openclaw', name = 'OpenClaw', size = 512, thumbnail?: Buffer
   return data;
 }
 
+function blobbyPack(): Buffer {
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const ids = [
+    'cowboy-hat', 'top-hat-monocle', 'sailor-hat', 'dark-sailor-hat',
+    'baseball-cap', 'party-hat', 'pink-party-hat', 'spinner-hat',
+    'propeller-hat', 'construction-hard-hat', 'firefighter-helmet', 'crown',
+    'artist-beret', 'bamboo-hat', 'straw-hat', 'white-chef-hat', 'wizard-hat',
+  ];
+  const headerBytes = 30;
+  const tableOffset = headerBytes;
+  const recordBytes = 260;
+  const tableBytes = ids.length * recordBytes;
+  const rigOffset = tableOffset + tableBytes;
+  const rigBytes = 13 * 24 * 12;
+  const thumbnailOffset = rigOffset + rigBytes;
+  const extensionBytes = thumbnailOffset + png.length;
+  const dataOffset = 256;
+  const data = pack('blobby', 'Blobby', dataOffset + extensionBytes);
+  const extension = Buffer.alloc(extensionBytes);
+  extension.write('BLEX', 0, 'ascii');
+  extension.writeUInt16LE(1, 4);
+  extension.writeUInt16LE(ids.length, 6);
+  extension.writeUInt16LE(2, 8);
+  extension.writeUInt32LE(13 * 24, 10);
+  extension.writeUInt32LE(tableOffset, 14);
+  extension.writeUInt32LE(tableBytes, 18);
+  extension.writeUInt32LE(rigOffset, 22);
+  extension.writeUInt32LE(rigBytes, 26);
+  for (const [index, id] of ids.entries()) {
+    const record = tableOffset + index * recordBytes;
+    extension.write(id, record, 'ascii');
+    extension.write(`Accessory ${index + 1}`, record + 24, 'ascii');
+    extension.writeUInt16LE(96, record + 56);
+    extension.writeUInt32LE(thumbnailOffset, record + 60);
+    extension.writeUInt32LE(png.length, record + 64);
+  }
+  png.copy(extension, thumbnailOffset);
+  data.writeUInt32LE(dataOffset, 140);
+  data.writeUInt32LE(extensionBytes, 144);
+  data.write('ACAP', 192, 'ascii');
+  data.writeUInt32LE(0, 196);
+  data.writeUInt32LE(extensionBytes, 200);
+  extension.copy(data, dataOffset);
+  return data;
+}
+
 test('reads the id and display name from a pack header', () => {
   assert.deepEqual(parseCharacterPackHeader(pack()),
                    {id: 'openclaw', name: 'OpenClaw', thumbnail: null, maxPatchPixels: 0});
@@ -48,11 +94,27 @@ test('reads the id and display name from a pack header', () => {
 });
 
 test('Blobby exposes both palettes and all accessory thumbnails from its pack', async () => {
-  const loaded = await readCharacterPack('blobby');
-  assert.equal(loaded.appearance?.palettes.length, 2);
-  assert.equal(loaded.appearance?.accessories.length, 17);
-  const image = await readCharacterAccessoryThumbnail('blobby', 'propeller-hat');
-  assert.ok(image?.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])));
+  const directory = await mkdtemp(join(tmpdir(), 'agent-buddy-blobby-pack-'));
+  const previous = [
+    process.env.AGENT_COMPANION_CHARACTERS, process.env.AGENT_COMPANION_USER_CHARACTERS,
+  ];
+  process.env.AGENT_COMPANION_CHARACTERS = directory;
+  process.env.AGENT_COMPANION_USER_CHARACTERS = join(directory, 'added');
+  try {
+    await writeFile(join(directory, 'blobby.acpk'), blobbyPack());
+    const loaded = await readCharacterPack('blobby');
+    assert.equal(loaded.appearance?.palettes.length, 2);
+    assert.equal(loaded.appearance?.accessories.length, 17);
+    const image = await readCharacterAccessoryThumbnail('blobby', 'propeller-hat');
+    assert.ok(image?.subarray(0, 8).equals(
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])));
+  } finally {
+    const [characters, user] = previous;
+    if (characters === undefined) delete process.env.AGENT_COMPANION_CHARACTERS;
+    else process.env.AGENT_COMPANION_CHARACTERS = characters;
+    if (user === undefined) delete process.env.AGENT_COMPANION_USER_CHARACTERS;
+    else process.env.AGENT_COMPANION_USER_CHARACTERS = user;
+  }
 });
 
 test('large blink patches need firmware that keeps internal RAM free for Wi-Fi', () => {
