@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstring>
 #include <cstdarg>
+#include <cstdio>
 #include <atomic>
 #include <mbedtls/base64.h>
 #include <hal/usb_serial_jtag_ll.h>
@@ -22,6 +23,7 @@
 #include "src/AgentBadges.h"
 #include "src/CharacterEffects.h"
 #include "src/CharacterFrame.h"
+#include "src/CharacterAppearance.h"
 #include "src/CharacterScaler.h"
 #include "src/Deadline.h"
 #include "src/DeviceCommands.h"
@@ -44,6 +46,7 @@ QueueHandle_t freeFrames, readyFrames, commands;
 TaskHandle_t renderTask;
 SpriteRenderer* patchRenderer = nullptr;
 FullFrameRenderer* fullFrameRenderer = nullptr;
+BlobbyAppearanceRenderer* appearanceRenderer = nullptr;
 // Only while the character is drawn bigger (CharacterPlacement.h): the patch renderer draws into
 // characterArt, and the scaler draws that into the frames.
 CharacterScaler* characterScaler = nullptr;
@@ -95,6 +98,8 @@ constexpr char kPreferencesNamespace[] = "agent-companion";
 constexpr char kSoundPreference[] = "sound";
 constexpr char kSoundVolumePreference[] = "volume";
 constexpr char kOrientationPreference[] = "orient-offset";
+constexpr char kAppearancePalettePreference[] = "bb-palette";
+constexpr char kAppearanceAccessoryPreference[] = "bb-accessory";
 
 void logMessage(const char* format, ...) {
   // Holds the longest line, the INFO reply; tests/test_boards.py checks its worst case fits. A longer
@@ -421,6 +426,41 @@ void saveSoundVolume(uint8_t volume) {
   preferences.end();
 }
 
+void loadCharacterAppearance() {
+  Preferences preferences;
+  if (!openPreferences(preferences, "APPEARANCE_ERROR preference open failed; using default\n"))
+    return;
+  const uint8_t palette = preferences.getUChar(kAppearancePalettePreference, 0);
+  const uint8_t accessory = preferences.getUChar(kAppearanceAccessoryPreference, kNoAccessory);
+  preferences.end();
+  if (!setCharacterAppearance(palette, accessory)) {
+    resetCharacterAppearance();
+    logMessage("APPEARANCE_ERROR invalid stored selection; using Stable with no accessory\n");
+  }
+}
+
+const char* configureCharacterAppearance(uint8_t palette, uint8_t accessory) {
+  if (palette >= kAppearancePaletteCount
+      || (accessory != kNoAccessory && accessory >= kAppearanceAccessoryCount))
+    return "Invalid character appearance.";
+  if (installStarted || restartAt || network.firmwareRestarting()
+      || network.firmwareApproval() != NetworkManager::FirmwareApproval::None)
+    return "Wait for the current installation or firmware request to finish.";
+  const bool changed = palette != characterAppearance().palette
+      || accessory != characterAppearance().accessory;
+  if (changed) {
+    Preferences preferences;
+    if (!openPreferences(preferences, "APPEARANCE_ERROR preference open failed\n"))
+      return "Could not open appearance preferences.";
+    const bool saved = preferences.putUChar(kAppearancePalettePreference, palette) == sizeof(palette)
+        && preferences.putUChar(kAppearanceAccessoryPreference, accessory) == sizeof(accessory);
+    preferences.end();
+    if (!saved) return "Could not save appearance preferences.";
+    if (!setCharacterAppearance(palette, accessory)) return "Invalid character appearance.";
+  }
+  return nullptr;
+}
+
 int16_t loadOrientationOffset() {
   Preferences preferences;
   if (!openPreferences(preferences, "ORIENTATION_ERROR preference open failed; using zero trim\n"))
@@ -464,6 +504,10 @@ const char* configureOrientation(int16_t tenths) {
 
 const NetworkManager::OrientationControl kOrientationControl{
     currentOrientationOffset, configureOrientation};
+uint8_t currentAppearancePalette() { return characterAppearance().palette; }
+uint8_t currentAppearanceAccessory() { return characterAppearance().accessory; }
+const NetworkManager::AppearanceControl kAppearanceControl{
+    currentAppearancePalette, currentAppearanceAccessory, configureCharacterAppearance};
 
 void queueModeCue(CharacterMode mode) {
   switch (mode) {
@@ -1131,6 +1175,26 @@ void processCommand(DeviceCommand command, const DeviceCommands& parser, const F
     case DeviceCommand::GetOrientation:
       logMessage("ORIENTATION_SETTINGS offset_tenths=%d\n", orientationOffsetTenths);
       break;
+    case DeviceCommand::SetCharacterAppearance: {
+      unsigned palette, accessory;
+      char extra = 0;
+      if (std::sscanf(parser.payload(), "%u,%u%c", &palette, &accessory, &extra) != 2) {
+        logMessage("COMMAND_ERROR invalid character appearance\n");
+        break;
+      }
+      if (const char* error = configureCharacterAppearance(
+              static_cast<uint8_t>(palette), static_cast<uint8_t>(accessory))) {
+        logMessage("COMMAND_ERROR %s\n", error);
+        break;
+      }
+      logMessage("CHARACTER_APPEARANCE palette=%u accessory=%u\n", palette, accessory);
+      break;
+    }
+    case DeviceCommand::GetCharacterAppearance:
+      logMessage("CHARACTER_APPEARANCE palette=%u accessory=%u\n",
+                 static_cast<unsigned>(characterAppearance().palette),
+                 static_cast<unsigned>(characterAppearance().accessory));
+      break;
     case DeviceCommand::None: break;
     case DeviceCommand::Invalid: logMessage("COMMAND_ERROR invalid or incomplete packet\n"); break;
     case DeviceCommand::Capture:
@@ -1296,8 +1360,17 @@ void startCharacter() {
     auto* cached = static_cast<uint16_t*>(allocate(
         kCharacterFrameWidth * kCharacterFrameHeight * sizeof(uint16_t), MALLOC_CAP_SPIRAM,
         "Full-frame decoded cache allocation failed."));
+    if (pack.appearanceBytes) {
+      auto* cells = static_cast<uint16_t*>(allocate(
+          BlobbyAppearanceRenderer::kScratchPixels * sizeof(uint16_t), MALLOC_CAP_SPIRAM,
+          "Blobby accessory buffer allocation failed."));
+      appearanceRenderer = new (allocate(sizeof(BlobbyAppearanceRenderer), MALLOC_CAP_INTERNAL,
+          "Blobby appearance renderer allocation failed."))
+          BlobbyAppearanceRenderer(cells, inflatePose);
+    }
     fullFrameRenderer = new (allocate(sizeof(FullFrameRenderer), MALLOC_CAP_INTERNAL,
-        "Renderer allocation failed.")) FullFrameRenderer(scratch, cached, inflatePose);
+        "Renderer allocation failed."))
+        FullFrameRenderer(scratch, cached, inflatePose, appearanceRenderer);
   } else {
     if (placement.scaled()) {
       // One art buffer is enough: the frames that the display reads are the scaler's. The scaler
@@ -1362,10 +1435,11 @@ void setup() {
   pinMode(kBootButtonPin, INPUT_PULLUP);
   orientationOffsetTenths = loadOrientationOffset();
   orientationDirty = display.setTrim(orientationOffsetTenths * kOrientationPi / 1800.0f);
+  loadCharacterAppearance();
   // Start Wi-Fi before renderer and audio allocations so the radio stack can reserve contiguous
   // internal RAM. The character allocator will move optional patch buffers to PSRAM as needed.
   network.begin(queueNetworkMode, &kWifiUpload, handleBadgePacket, &kOrientationControl,
-                writeUsbSerialDiagnostics);
+                writeUsbSerialDiagnostics, &kAppearanceControl);
   if (!orientationSensor.begin()) {
     logMessage("ORIENTATION disabled reason=%s\n", orientationSensor.error());
   } else {

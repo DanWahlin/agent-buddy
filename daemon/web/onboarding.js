@@ -39,11 +39,13 @@ export function isDeviceReady(status, state) {
 }
 
 export class Onboarding {
-  constructor({api, confirm, drawAgentIcon, thumbnail, loadPreview, refresh, reloadCharacters, notify}) {
+  constructor({api, confirm, drawAgentIcon, thumbnail, accessoryThumbnail, loadPreview,
+               refresh, reloadCharacters, notify}) {
     this.api = api;
     this.confirm = confirm;
     this.drawAgentIcon = drawAgentIcon;
     this.thumbnail = thumbnail;
+    this.accessoryThumbnail = accessoryThumbnail;
     this.refresh = refresh;
     this.reloadCharacters = reloadCharacters;
     this.notify = notify;
@@ -124,13 +126,30 @@ export class Onboarding {
       }
     }
     this.root.addEventListener('click', event => {
-      const button = event.target.closest('button[data-action], button[data-copy]');
+      const button = event.target.closest(
+        'button[data-action], button[data-copy], button[data-blobby-palette], button[data-blobby-accessory]');
       if (!button) return;
       void this.run(async () => {
         if (button.dataset.copy) {
           if (!navigator.clipboard) throw new Error('Clipboard access is unavailable. Select and copy the displayed text.');
           await navigator.clipboard.writeText(button.dataset.copy);
           this.notify('Copied.', 'success');
+        } else if (button.dataset.blobbyPalette) {
+          await this.api('/api/characters/blobby/appearance', {
+            method: 'POST', body: JSON.stringify({
+              palette: button.dataset.blobbyPalette,
+              accessory: this.status.characterAppearance?.accessory ?? null,
+            }), type: 'application/json',
+          });
+          await this.refresh();
+        } else if (button.hasAttribute('data-blobby-accessory')) {
+          await this.api('/api/characters/blobby/appearance', {
+            method: 'POST', body: JSON.stringify({
+              palette: this.status.characterAppearance?.palette ?? 'stable',
+              accessory: button.dataset.blobbyAccessory || null,
+            }), type: 'application/json',
+          });
+          await this.refresh();
         } else if (button.dataset.action === 'navigate-step') {
           await this.goTo(button.dataset.targetStep);
         } else if (button.dataset.action === 'rescan-agents') {
@@ -490,7 +509,8 @@ export class Onboarding {
     this.preview?.update(this.state?.character, Boolean(this.state && !this.state.completed
       && this.status?.onboarding?.completed !== true
       && scene && this.state.display !== 'desktop' && !(scene.step === 'complete' && this.state.deviceDeferred)
-      && !this.welcomeMotion.matches && !document.hidden && !this.offline));
+      && !this.welcomeMotion.matches && !document.hidden && !this.offline),
+      this.status?.desktop?.appearance);
     const active = this.state && !this.state.completed && this.state.step === 'welcome'
       && this.status?.onboarding?.completed !== true
       && !this.welcomeMotion.matches && !document.hidden;
@@ -664,11 +684,57 @@ export class Onboarding {
       input.disabled = busy;
       input.closest('.character-choice').classList.toggle('selected', selected);
     }
+    this.renderBlobbyAppearance(busy);
     const missing = !this.characters.some(entry => entry.id === this.state.character);
     $('ob-character-result').hidden = !missing;
     $('ob-character-result').textContent = this.characters.length
       ? 'Your selected character is unavailable. Choose another character.'
       : 'No characters are available. Select Refresh characters to try again.';
+  }
+
+  renderBlobbyAppearance(busy) {
+    const host = $('ob-blobby-appearance');
+    const entry = this.characters.find(item => item.id === 'blobby');
+    host.hidden = this.state.character !== 'blobby' || !entry?.appearance;
+    if (host.hidden) return;
+    const selected = this.status.characterAppearance ?? {palette: 'stable', accessory: null};
+    host.replaceChildren();
+    const title = document.createElement('strong');
+    title.textContent = 'Customize Blobby';
+    const palettes = document.createElement('div');
+    palettes.className = 'ob-appearance-palettes';
+    for (const palette of entry.appearance.palettes) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.blobbyPalette = palette.id;
+      button.setAttribute('aria-pressed', String(selected.palette === palette.id));
+      button.textContent = palette.name;
+      button.disabled = busy || Boolean(this.status.connected && this.status.device?.protocol < 13);
+      palettes.append(button);
+    }
+    const accessories = document.createElement('div');
+    accessories.className = 'ob-appearance-accessories';
+    for (const accessory of [{id: null, name: 'None'}, ...entry.appearance.accessories]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.blobbyAccessory = accessory.id ?? '';
+      button.title = accessory.name;
+      button.setAttribute('aria-pressed', String(selected.accessory === accessory.id));
+      button.setAttribute('aria-label', accessory.name);
+      button.disabled = busy || Boolean(this.status.connected && this.status.device?.protocol < 13);
+      if (accessory.id) {
+        const image = document.createElement('img');
+        image.alt = '';
+        image.src = this.accessoryThumbnail(entry.id, accessory.id);
+        button.append(image);
+      } else {
+        const none = document.createElement('span');
+        none.textContent = 'None';
+        button.append(none);
+      }
+      accessories.append(button);
+    }
+    host.append(title, palettes, accessories);
   }
 
   renderDisplay(busy) {

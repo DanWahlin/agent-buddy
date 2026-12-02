@@ -11,7 +11,7 @@
  *   npm run build:engine
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { compiledSources, fingerprint } from './fingerprint.mjs';
 import { fileURLToPath } from 'node:url';
@@ -31,9 +31,9 @@ try {
     '-sENVIRONMENT=web,node',
     // One file, so the page needs no second fetch for the .wasm.
     '-sSINGLE_FILE=1',
-    '-sEXPORTED_RUNTIME_METHODS=HEAPU8,UTF8ToString,stringToNewUTF8',
-    // The page frees the strings it hands the engine (stringToNewUTF8).
-    '-sEXPORTED_FUNCTIONS=_free',
+    '-sEXPORTED_RUNTIME_METHODS=HEAPU8,UTF8ToString',
+    // Pages allocate short UTF-8 command strings explicitly and free them after each call.
+    '-sEXPORTED_FUNCTIONS=_malloc,_free',
     ...compiledSources,
     '-o', out,
   ], { stdio: 'inherit' });
@@ -44,6 +44,9 @@ try {
   }
   throw error;
 }
+// Older Emscripten builds add a space here even when the same symbol is minified elsewhere.
+const generated = readFileSync(out, 'utf8').replace('var createEngine =', 'var createEngine=');
+writeFileSync(out, generated);
 // Emscripten writes CommonJS; the workspace is ES modules, so say so here.
 writeFileSync(join(dirname(out), 'package.json'), '{ "type": "commonjs" }\n');
 writeFileSync(join(dirname(out), 'sources.sha256'), fingerprint() + '\n');

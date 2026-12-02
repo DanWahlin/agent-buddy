@@ -108,7 +108,10 @@ async function renderTake(name, take, outFile) {
     return ok;
   };
   const withString = (fn, text) => {
-    const at = engine.stringToNewUTF8(text);
+    const bytes = new TextEncoder().encode(text);
+    const at = engine._malloc(bytes.length + 1);
+    engine.HEAPU8.set(bytes, at);
+    engine.HEAPU8[at + bytes.length] = 0;
     try {
       return call(fn, at);
     } finally {
@@ -121,6 +124,8 @@ async function renderTake(name, take, outFile) {
   const bytes = fs.readFileSync(pack);
   engine.HEAPU8.set(bytes, engine._ac_reserve(bytes.length));
   call(engine._ac_load_reserved, take.seed ?? 1);
+  if (take.appearance)
+    call(engine._ac_appearance, take.appearance.palette, take.appearance.accessory);
   for (const icon of icons) withString(engine._ac_badge_icon, iconPacket(icon).slice(1).trim());
 
   const width = engine._ac_width();

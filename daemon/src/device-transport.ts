@@ -5,6 +5,9 @@ import type {WifiConfig} from './wifi-config.js';
 import type {ConnectionMode} from './connection-mode.js';
 import type {AgentBadgeActive, AgentBadgeIconDefinition} from './agent-badges.js';
 import type {DeviceOrientation} from './orientation-settings.js';
+import {
+  characterAppearanceProtocol, type DeviceCharacterAppearance,
+} from './character-appearance.js';
 
 export interface CharacterInstallResult {
   character: string;
@@ -19,6 +22,8 @@ export class DeviceTransport {
   #badgeIcons: readonly AgentBadgeIconDefinition[] = [];
   #activeBadges: readonly AgentBadgeActive[] = [];
   #usage: readonly string[] = [];
+  #desiredAppearance: DeviceCharacterAppearance | null = null;
+  #sendingAppearance = false;
   #installing = false;
   #mode: ConnectionMode = 'auto';
   #enabled = true;
@@ -131,11 +136,29 @@ export class DeviceTransport {
     return this.#usb.connected ? this.#usb.orientation : this.#wifi.orientation;
   }
 
+  get appearance(): DeviceCharacterAppearance | null {
+    return this.#usb.connected ? this.#usb.appearance : this.#wifi.appearance;
+  }
+
+  rememberCharacterAppearance(value: DeviceCharacterAppearance): void {
+    this.#desiredAppearance = value;
+    this.#route();
+  }
+
   async setOrientationOffset(offsetDegrees: number): Promise<DeviceOrientation> {
     if (this.#installing) throw new Error('Wait for the current installation to finish.');
     if (!this.connected) throw new Error('Connect the Agent Companion first.');
     return this.#usb.connected ? this.#usb.setOrientationOffset(offsetDegrees)
       : this.#wifi.setOrientationOffset(offsetDegrees);
+  }
+
+  async setCharacterAppearance(value: DeviceCharacterAppearance):
+      Promise<DeviceCharacterAppearance> {
+    if (this.#installing) throw new Error('Wait for the current installation to finish.');
+    if (!this.connected) throw new Error('Connect the Agent Companion first.');
+    this.#desiredAppearance = value;
+    return this.#usb.connected ? this.#usb.setCharacterAppearance(value)
+      : this.#wifi.setCharacterAppearance(value);
   }
 
   get installing(): boolean {
@@ -313,7 +336,23 @@ export class DeviceTransport {
       this.#wifi.setAgentBadges(this.#badgeIcons, this.#activeBadges);
       this.#wifi.setUsage(this.#usage);
     }
+    this.#syncAppearance();
     if (this.connected && this.character === 'none') this.#missing();
+  }
+
+  #syncAppearance(): void {
+    const desired = this.#desiredAppearance;
+    if (!desired || this.#sendingAppearance || !this.connected
+        || (this.protocol ?? 0) < characterAppearanceProtocol) return;
+    const actual = this.appearance;
+    if (actual?.palette === desired.palette && actual.accessory === desired.accessory) return;
+    this.#sendingAppearance = true;
+    const send = this.#usb.connected
+      ? this.#usb.setCharacterAppearance(desired)
+      : this.#wifi.setCharacterAppearance(desired);
+    void send.catch(error => console.error(
+      `[appearance] ${error instanceof Error ? error.message : String(error)}`))
+      .finally(() => { this.#sendingAppearance = false; });
   }
 }
 

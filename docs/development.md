@@ -511,6 +511,16 @@ Both reply with `ORIENTATION_SETTINGS offset_tenths=N`. Wi-Fi uses an authentica
 does not offer this control. Alignment writes are rejected during installation
 or a firmware approval request.
 
+Protocol 13 adds `~<palette>,<accessory>\n` and the `a` query for Blobby.
+Palettes are `0` (Stable) and `1` (Insiders); accessory indices are `0..16`,
+with `255` for none. Both reply with
+`CHARACTER_APPEARANCE palette=N accessory=N`. Wi-Fi exposes the same operation
+as authenticated `POST /appearance` and includes `appearancePalette` and
+`appearanceAccessory` in `/status`. The daemon persists the named selection,
+reapplies it after reconnect/install, and sends numeric values to the shared
+desktop engine. Older firmware still displays Blobby's Stable/no-accessory base
+but cannot claim to apply the richer selection.
+
 Run `bash tools/test_device_inputs.sh` for orientation, scanout, touch, and BOOT
 regressions. Before a release, compare frame rate and free memory with the previous
 firmware on the device, including diagonal rotation. Also check settings, touch
@@ -531,8 +541,14 @@ and the daemon keeps using the packs that are already built. Two layouts are sup
 - **Base/patch** (Copilot, 9,540,870 bytes; Claude, 1,818,488 bytes; Grok,
   1,500,186 bytes): one base image per reachable pose plus four blink patches
   around the eyes.
-- **Full frame** (OpenClaw, 10,000,700 bytes): one complete image per pose and
+- **Full frame** (Blobby, 75,983 bytes; OpenClaw, 8,357,573 bytes): one complete image per pose and
   blink level, with a 12 FPS walk cycle on the Working track.
+
+Blobby appends an optional appearance extension inside the normal v1 data
+region. Header bytes 192-203 contain `ACAP`, its relative offset, and size;
+the extension carries two palette choices, 17 compressed accessory atlases,
+their thumbnails, and 312 pose-rig records. Existing firmware ignores that tail.
+New firmware/desktop builds validate the complete table before selecting it.
 
 Either layout can loop the Working track with the header's walk cycle
 (`walkIndex` in `CharacterPack.cpp`); the motion engine's own Working holds then
@@ -547,7 +563,7 @@ cache, and its cold blink frames no longer stall on card reads.
 Install a pack with the daemon over USB or Wi-Fi:
 
 ```bash
-npm run character openclaw
+npm run character blobby
 npm run character /path/to/custom.acpk
 ```
 

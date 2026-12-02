@@ -25,7 +25,7 @@ The build copies the page and adds what the live demo ("Try it") needs:
 - `engine/engine.js`, the firmware's animation engine compiled to WebAssembly,
   from `desktop/engine/prebuilt/engine.js`.
 - `engine/<character>.acpk`, the character packs. The build uses
-  `build/characters` when it has all four built-in packs
+  `build/characters` when it has every built-in pack
   (`python3 tools/character_pack.py build`). If not, it downloads the latest
   release's `-characters.zip` with the GitHub CLI (`gh`). Add `--download` to
   always download them.

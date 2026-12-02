@@ -9,7 +9,10 @@ import {shellQuote} from './agents/commands.js';
 import {defaultDesktopAppLocations} from './desktop-app.js';
 import {launchAgentLabel, macLogName, systemdUnit, windowsRunKey, windowsRunValue} from './service-names.js';
 import {OnboardingStore} from './onboarding.js';
-import {agentsConfigPath, characterPreferencePath, displaySettingsPath, onboardingPath, wifiConfigPath} from './paths.js';
+import {
+  agentsConfigPath, characterAppearancePath, characterPreferencePath, displaySettingsPath,
+  onboardingPath, wifiConfigPath,
+} from './paths.js';
 
 export type InstallerPlatform = 'darwin' | 'linux' | 'win32';
 
@@ -110,7 +113,8 @@ export async function installDaemon(cli: string, options: {desktop?: boolean; ex
     const saved = existsSync(setupPath);
     const setup = new OnboardingStore(setupPath);
     const existing = options.existingInstall
-      || [agentsConfigPath(), characterPreferencePath(), displaySettingsPath(), wifiConfigPath()].some(existsSync);
+      || [agentsConfigPath(), characterAppearancePath(), characterPreferencePath(),
+          displaySettingsPath(), wifiConfigPath()].some(existsSync);
     const fresh = saved ? !setup.state.completed : !existing;
     if (!saved) {
       if (fresh) await setup.reset();

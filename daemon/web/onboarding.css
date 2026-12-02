@@ -103,6 +103,32 @@ body.setup-active { height: 100dvh; min-height: 0; display: flex; flex-direction
 .copy-field code { display: block; padding: 0; background: none; overflow-wrap: anywhere; }
 .copy-field button { flex: none; font-size: .85rem; }
 .character-choice-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1.3rem; padding-top: .5rem; }
+.ob-blobby-appearance {
+  display: grid;
+  gap: .8rem;
+  margin-top: 1.2rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--panel-2);
+}
+.ob-appearance-palettes, .ob-appearance-accessories { display: flex; flex-wrap: wrap; gap: .45rem; }
+.ob-appearance-palettes button { flex: 1; }
+.ob-appearance-accessories button {
+  width: 68px;
+  padding: .3rem;
+  display: grid;
+  gap: .2rem;
+  justify-items: center;
+  border-radius: 10px;
+}
+.ob-appearance-accessories img { width: 52px; height: 52px; object-fit: contain; background: #000; image-rendering: pixelated; }
+.ob-appearance-accessories span { display: grid; width: 52px; height: 52px; place-items: center; font-size: .72rem; }
+.ob-appearance-palettes button[aria-pressed="true"],
+.ob-appearance-accessories button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
 .character-choice-grid + .guide-state { margin-top: 1.3rem; }
 [data-screen="character"] > .choice-help { margin-top: 1.3rem; }
 .character-choice { flex-direction: column; gap: .8rem; text-align: center; padding: 1.5rem; }

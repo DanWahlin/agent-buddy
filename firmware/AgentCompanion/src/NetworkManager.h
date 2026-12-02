@@ -22,10 +22,16 @@ class NetworkManager {
     int16_t (*offset)();
     const char* (*configure)(int16_t tenths);
   };
+  struct AppearanceControl {
+    uint8_t (*palette)();
+    uint8_t (*accessory)();
+    const char* (*configure)(uint8_t palette, uint8_t accessory);
+  };
 
   void begin(CommandHandler commandHandler, const CharacterUpload* upload,
              BadgeHandler badgeHandler = nullptr, const OrientationControl* orientation = nullptr,
-             UsbDiagnostics usbDiagnostics = nullptr);
+             UsbDiagnostics usbDiagnostics = nullptr,
+             const AppearanceControl* appearance = nullptr);
   void update();
   bool startSetup();
   bool configure(const char* name, const char* password);
@@ -72,6 +78,7 @@ class NetworkManager {
   void handleFirmwareResponse();
   void handleFirmwareApproval();
   void handleOrientation();
+  void handleAppearance();
   void confirmFirmware();
   void handleDiscovery();
   void updateConnection();
@@ -88,6 +95,7 @@ class NetworkManager {
   BadgeHandler badgeHandler_ = nullptr;
   const CharacterUpload* upload_ = nullptr;
   const OrientationControl* orientation_ = nullptr;
+  const AppearanceControl* appearance_ = nullptr;
   UsbDiagnostics usbDiagnostics_ = nullptr;
   const char* uploadError_ = nullptr;
   bool uploadAuthorized_ = false;

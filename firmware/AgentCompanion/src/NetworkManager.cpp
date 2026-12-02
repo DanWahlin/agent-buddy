@@ -13,6 +13,7 @@
 #include <WiFi.h>
 #include <WiFiUdp.h>
 #include <cstring>
+#include <cstdio>
 #include <esp_app_desc.h>
 #include <esp_ota_ops.h>
 #include <mbedtls/base64.h>
@@ -78,12 +79,13 @@ void copyText(char* destination, size_t capacity, const String& source) {
 namespace copilot {
 void NetworkManager::begin(CommandHandler commandHandler, const CharacterUpload* upload,
                            BadgeHandler badgeHandler, const OrientationControl* orientation,
-                           UsbDiagnostics usbDiagnostics) {
+                           UsbDiagnostics usbDiagnostics, const AppearanceControl* appearance) {
   commandHandler_ = commandHandler;
   upload_ = upload;
   badgeHandler_ = badgeHandler;
   orientation_ = orientation;
   usbDiagnostics_ = usbDiagnostics;
+  appearance_ = appearance;
   bootId_ = esp_random();
   // esp_app_get_elf_sha256() stops at CONFIG_APP_RETRIEVE_LEN_ELF_SHA (9) digits, so format the
   // first 8 bytes here; the daemon reads the same bytes from the .bin.
@@ -143,6 +145,7 @@ void NetworkManager::configureRoutes() {
   server.on("/agents", HTTP_POST, [this] { handleBadge("Invalid agents"); });
   server.on("/usage", HTTP_POST, [this] { handleBadge("Invalid usage"); });
   server.on("/orientation", HTTP_POST, [this] { handleOrientation(); });
+  server.on("/appearance", HTTP_POST, [this] { handleAppearance(); });
   server.on("/character", HTTP_POST, [this] { handleCharacterResponse(); },
             [this] { handleCharacterBody(); });
   server.on("/firmware/approval", HTTP_POST, [this] { handleFirmwareApproval(); });
@@ -172,6 +175,7 @@ void NetworkManager::handleStatus() {
            "{\"deviceId\":\"%s\",\"hostname\":\"%s\",\"connected\":%s,\"boot\":%u,\"protocol\":%u,"
            "\"character\":\"%s\",\"patchRam\":\"adaptive\",\"ssidBase64\":\"%s\",\"firmware\":\"%s\","
            "\"buttonPresses\":%u,\"firmwareApproval\":\"%s\",\"orientationOffsetTenths\":%s,"
+           "\"appearancePalette\":%u,\"appearanceAccessory\":%u,"
            "\"board\":\"%s\",\"usb\":%s}",
            deviceId_, hostname_, connected_ ? "true" : "false",
            static_cast<unsigned>(bootId_), static_cast<unsigned>(kDeviceProtocol),
@@ -179,6 +183,8 @@ void NetworkManager::handleStatus() {
            static_cast<unsigned>(buttonPresses_),
            approval == FirmwareApproval::Waiting ? "waiting"
                : approval == FirmwareApproval::Allowed ? "allowed" : "none", orientation,
+           appearance_ ? static_cast<unsigned>(appearance_->palette()) : 0u,
+           appearance_ ? static_cast<unsigned>(appearance_->accessory()) : 255u,
            board::kId, usb);
   server.send(200, "application/json", response);
 }
@@ -201,6 +207,32 @@ void NetworkManager::handleOrientation() {
   char response[64];
   snprintf(response, sizeof(response), "{\"ok\":true,\"orientationOffsetTenths\":%d}",
            orientation_->offset());
+  server.send(200, "application/json", response);
+}
+
+void NetworkManager::handleAppearance() {
+  if (!requireAuthorized()) return;
+  if (!appearance_) {
+    server.send(501, "application/json", "{\"error\":\"Character appearance is unavailable\"}");
+    return;
+  }
+  unsigned palette, accessory;
+  char extra = 0;
+  if (std::sscanf(server.arg("plain").c_str(), "%u,%u%c",
+                  &palette, &accessory, &extra) != 2) {
+    server.send(400, "application/json", "{\"error\":\"Invalid character appearance\"}");
+    return;
+  }
+  if (const char* error = appearance_->configure(
+          static_cast<uint8_t>(palette), static_cast<uint8_t>(accessory))) {
+    server.send(409, "application/json", String("{\"error\":\"") + error + "\"}");
+    return;
+  }
+  char response[96];
+  snprintf(response, sizeof(response),
+           "{\"ok\":true,\"appearancePalette\":%u,\"appearanceAccessory\":%u}",
+           static_cast<unsigned>(appearance_->palette()),
+           static_cast<unsigned>(appearance_->accessory()));
   server.send(200, "application/json", response);
 }
 

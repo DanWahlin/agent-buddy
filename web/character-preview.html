@@ -22,7 +22,23 @@
           <label><input type="radio" name="character" value="openclaw"><span>OpenClaw</span></label>
           <label><input type="radio" name="character" value="claude"><span>Claude</span></label>
           <label><input type="radio" name="character" value="grok"><span>Grok</span></label>
+          <label><input type="radio" name="character" value="blobby"><span>Blobby</span></label>
         </fieldset>
+        <div class="blobby-appearance" id="blobby-appearance" hidden>
+          <label>Palette <select id="blobby-palette"><option value="0">Stable</option><option value="1">Insiders</option></select></label>
+          <label>Accessory <select id="blobby-accessory">
+            <option value="255">None</option>
+            <option value="0">Cowboy Hat</option><option value="1">Grand Top Hat &amp; Monocle</option>
+            <option value="2">Light Sailor Hat</option><option value="3">Dark Sailor Hat</option>
+            <option value="4">Baseball Cap</option><option value="5">Leaning Party Hat</option>
+            <option value="6">Pink Party Hat</option><option value="7">Full-Size Spinner Hat</option>
+            <option value="8">Propeller Hat</option><option value="9">Construction Hard Hat</option>
+            <option value="10">Firefighter Helmet</option><option value="11">Crown</option>
+            <option value="12">Artist Beret</option><option value="13">Bamboo Hat</option>
+            <option value="14">Straw Hat</option><option value="15">White Chef Hat</option>
+            <option value="16">Wizard Hat</option>
+          </select></label>
+        </div>
         <div class="stage"><button id="character" class="device" type="button" aria-label="Surprise Copilot">
           <canvas id="screen" width="466" height="466" aria-label="Actual native character framebuffer"></canvas>
         </button></div>
@@ -60,6 +76,7 @@
           <p>After two uninterrupted idle minutes, the character centers, closes its eyes, and sleeps for one minute while Zs drift upward. It then wakes and repeats the cycle after another two idle minutes.</p>
           <p>OpenClaw’s sprites are rendered offline from a beveled 3D model derived from the official SVG. The ESP32 never performs live 3D rendering.</p>
           <p>Claude’s sprites are rendered offline from a box model of its pixel art, so every pose is exact by construction.</p>
+          <p>Blobby is built from VS Code’s MIT-licensed pixel art, with Stable/Insiders palettes and 17 composited accessories.</p>
           <p>One C++ motion engine, two persistent framebuffers. Effects touch only black background pixels; the sprite artwork stays intact.</p>
           <p id="assets">Checking exported artwork…</p>
         </section>

@@ -261,12 +261,16 @@
       "Pick your",
       "character."
     ],
-    "size": 320,
-    "spacing": 360,
+    "size": 270,
+    "spacing": 300,
     "items": [
       {
         "take": "copilot",
         "name": "Copilot"
+      },
+      {
+        "take": "blobby",
+        "name": "Blobby"
       },
       {
         "take": "claude",
@@ -546,6 +550,17 @@
     "grok": {
       "character": "grok",
       "seed": 41,
+      "from": "characters",
+      "duration": 7.5,
+      "preroll": 2
+    },
+    "blobby": {
+      "character": "blobby",
+      "appearance": {
+        "palette": 1,
+        "accessory": 8
+      },
+      "seed": 47,
       "from": "characters",
       "duration": 7.5,
       "preroll": 2

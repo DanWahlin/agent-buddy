@@ -98,7 +98,8 @@ class CharacterPreviewTests(unittest.TestCase):
                         {"delta": 86401}, {"mode": True}, {"mode": 6}, {"mode": -2},
                         {"playing": 1}, {"playing": "false"}, {"character": "other"},
                         {"character": 1}, {"direction": True}, {"direction": -2},
-                        {"direction": 8}):
+                        {"direction": 8}, {"palette": 2}, {"accessory": 17},
+                        {"accessory": True}):
             with self.assertRaises(ValueError):
                 renderer.frame(payload)
         self.assertTrue(renderer.lock.acquire(False))
@@ -124,10 +125,25 @@ class CharacterPreviewTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "shutting down"):
             sessions.get("too-late")
 
+    def test_blobby_palettes_and_accessories_change_native_pixels(self):
+        renderer = self.create()
+        stable, _ = renderer.frame({
+            "playing": False, "character": "blobby", "palette": 0, "accessory": 255,
+        })
+        insiders, _ = renderer.frame({
+            "playing": False, "character": "blobby", "palette": 1, "accessory": 255,
+        })
+        hat, _ = renderer.frame({
+            "playing": False, "character": "blobby", "palette": 1, "accessory": 8,
+        })
+        self.assertNotEqual(stable, insiders)
+        self.assertNotEqual(insiders, hat)
+
     def test_native_protocol_rejects_malformed_commands_without_desync(self):
         renderer = self.create()
         for line in (b"nan -1 1 0 -1\n", b"0 4 9 0 -1\n", b"0 1e90 1 0 -1\n",
                      b"0 0.5 1 0 -1\n", b"0 -1 1 2 -1\n", b"0 -1 1 0 8\n",
+                     b"0 -1 1 blobby -1 2 255\n",
                      b"0 -1 1 0 -1 extra\n", b"hello\n"):
             renderer.process.stdin.write(line)
             self.assertTrue(select.select([renderer.process.stdout], [], [], 5)[0])

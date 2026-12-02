@@ -3,7 +3,10 @@ import {chmod, mkdir, readFile, rename, writeFile} from 'node:fs/promises';
 import {createServer, type IncomingMessage, type Server, type ServerResponse} from 'node:http';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {isCharacterName, maxPackBytes, readCharacterPack, readCharacterThumbnail} from './character-pack.js';
+import {
+  isCharacterName, maxPackBytes, readCharacterAccessoryThumbnail, readCharacterPack,
+  readCharacterThumbnail,
+} from './character-pack.js';
 import type {CompanionService} from './companion-service.js';
 import {isConnectionMode} from './connection-mode.js';
 import {desktopBackdrops, desktopSizes, isDesktopBackdrop, isDesktopSize, isDesktopVolume} from './display-settings.js';
@@ -13,6 +16,7 @@ import {isAgentId} from './agents/types.js';
 import {isUsageWindow, usageWindows} from './usage-tracker.js';
 import {isOrientationOffset} from './orientation-settings.js';
 import {isOnboardingChange, isOnboardingStep, SetupError} from './onboarding.js';
+import {isCharacterAppearance} from './character-appearance.js';
 
 export const defaultSettingsPort = 4667;
 const maxJsonBytes = 64 * 1024;
@@ -46,6 +50,7 @@ export interface SettingsServerOptions {
     | 'setAgentEnabled'
     | 'installAgentHook' | 'uninstallAgentHook' | 'setAgentBadgesEnabled' | 'setDesktop' | 'startDesktop'
     | 'stopDesktop' | 'setUsage' | 'setOrientationOffset' | 'updateFirmware' | 'installFirmwareOverUsb'
+    | 'setCharacterAppearance'
     | 'uninstall' | 'stopService' | 'restartService' | 'onboardingStatus' | 'updateOnboarding'
     | 'restartOnboarding' | 'navigateOnboarding' | 'installOnboardingAgents' | 'detectUsbDevices' | 'detectDevice'
     | 'chooseUsbDevice'
@@ -134,7 +139,8 @@ export function createSettingsServer(options: SettingsServerOptions): Server {
 
     const segments = url.pathname.split('/').filter(Boolean).slice(1);
     const readable = method === 'GET'
-        && (segments[0] === 'events' || (segments[0] === 'characters' && segments[2] === 'thumbnail'));
+        && (segments[0] === 'events' || (segments[0] === 'characters'
+          && (segments[2] === 'thumbnail' || segments[2] === 'accessories')));
     if (!authorized(request, url, readable)) throw new HttpError(401, 'Missing or invalid session token.');
 
     if (method === 'GET' && segments.length === 1 && segments[0] === 'status') {
@@ -253,6 +259,20 @@ export function createSettingsServer(options: SettingsServerOptions): Server {
         response.writeHead(200, {...securityHeaders, 'Content-Type': 'image/png'});
         response.end(image);
         return;
+      }
+      if (method === 'GET' && segments[2] === 'accessories' && segments.length === 4) {
+        const image = await readCharacterAccessoryThumbnail(id, segments[3]!);
+        if (!image) throw new HttpError(404, 'No accessory thumbnail.');
+        response.writeHead(200, {...securityHeaders, 'Content-Type': 'image/png'});
+        response.end(image);
+        return;
+      }
+      if (method === 'POST' && segments[2] === 'appearance' && segments.length === 3) {
+        if (id !== 'blobby') throw new HttpError(404, 'Unknown character appearance.');
+        const body = await readJson(request);
+        if (!isCharacterAppearance(body)) throw new HttpError(400, 'Invalid character appearance.');
+        await requireIdle();
+        return json(response, 200, await service.setCharacterAppearance(body));
       }
       if (method === 'GET' && segments[2] === 'preview-pack' && segments.length === 3) {
         if (!(await service.characters()).some(entry => entry.id === id))

@@ -32,12 +32,15 @@ let wifiScanning = false;
 let wifiScanned = false;
 let orientationPending = false;
 let orientationDragging = false;
+let appearancePending = false;
 // The status stream from the service.
 let events = null;
 
 const onboarding = new Onboarding({
   api, confirm: confirmAction, drawAgentIcon,
   thumbnail: id => `/api/characters/${encodeURIComponent(id)}/thumbnail?token=${token}&revision=${status?.charactersRevision ?? 0}`,
+  accessoryThumbnail: (id, accessory) =>
+    `/api/characters/${encodeURIComponent(id)}/accessories/${encodeURIComponent(accessory)}?token=${token}`,
   loadPreview: (id, signal) => api(`/api/characters/${encodeURIComponent(id)}/preview-pack`, {binary: true, signal}),
   refresh: refreshStatus, reloadCharacters: loadCharacters, notify: toast,
 });
@@ -412,7 +415,8 @@ function renderCharacters() {
   const busy = !status?.connected || Boolean(status?.installing);
   for (const entry of characters) {
     const item = document.createElement('li');
-    item.className = `character${entry.installed ? ' installed' : ''}`;
+    item.className = `character${entry.appearance ? ' appearance-character' : ''}${
+      entry.installed ? ' installed' : ''}`;
 
     const art = document.createElement('div');
     art.className = 'art';
@@ -457,6 +461,7 @@ function renderCharacters() {
     }
     actions.append(install);
     body.append(name, actions);
+    if (entry.appearance) body.append(createAppearanceControls(entry));
     item.append(art, body);
     // The installed character stays until another one replaces it.
     if (!entry.builtIn && !entry.installed) {
@@ -471,6 +476,94 @@ function renderCharacters() {
       item.append(remove);
     }
     list.append(item);
+  }
+}
+
+function createAppearanceControls(entry) {
+  const selected = status?.characterAppearance ?? {palette: 'stable', accessory: null};
+  const canUseDevice = !status?.connected || (status.device?.protocol ?? 0) >= 13;
+  const disabled = appearancePending || Boolean(status?.installing) || !canUseDevice;
+  const container = document.createElement('div');
+  container.className = 'character-appearance';
+
+  const heading = document.createElement('div');
+  heading.className = 'appearance-heading';
+  const title = document.createElement('strong');
+  title.textContent = 'Make Blobby yours';
+  const hint = document.createElement('span');
+  hint.textContent = canUseDevice
+    ? 'Updates the device and desktop without reinstalling.'
+    : 'Update the device firmware to change the connected Blobby.';
+  heading.append(title, hint);
+
+  const palette = document.createElement('fieldset');
+  palette.className = 'appearance-palettes';
+  const legend = document.createElement('legend');
+  legend.textContent = 'Appearance';
+  palette.append(legend);
+  for (const option of entry.appearance.palettes) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `palette-${option.id}`;
+    button.textContent = option.name;
+    button.setAttribute('aria-pressed', String(selected.palette === option.id));
+    button.disabled = disabled;
+    button.addEventListener('click', () =>
+      void updateBlobbyAppearance({palette: option.id, accessory: selected.accessory}));
+    palette.append(button);
+  }
+
+  const accessories = document.createElement('fieldset');
+  accessories.className = 'appearance-accessories';
+  const accessoryLegend = document.createElement('legend');
+  accessoryLegend.textContent = 'Accessory';
+  accessories.append(accessoryLegend);
+  const options = [{id: null, name: 'None'}, ...entry.appearance.accessories];
+  for (const option of options) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.title = option.name;
+    button.setAttribute('aria-label', option.name);
+    button.setAttribute('aria-pressed', String(selected.accessory === option.id));
+    button.disabled = disabled;
+    if (option.id) {
+      const image = document.createElement('img');
+      image.alt = '';
+      image.src = `/api/characters/${encodeURIComponent(entry.id)}/accessories/`
+        + `${encodeURIComponent(option.id)}?token=${token}`;
+      button.append(image);
+    } else {
+      const none = document.createElement('span');
+      none.className = 'no-accessory';
+      none.textContent = 'None';
+      button.append(none);
+    }
+    const label = document.createElement('span');
+    label.className = 'accessory-label';
+    label.textContent = option.name;
+    button.append(label);
+    button.addEventListener('click', () =>
+      void updateBlobbyAppearance({palette: selected.palette, accessory: option.id}));
+    accessories.append(button);
+  }
+  container.append(heading, palette, accessories);
+  return container;
+}
+
+async function updateBlobbyAppearance(appearance) {
+  if (appearancePending) return;
+  appearancePending = true;
+  renderCharacters();
+  try {
+    status.characterAppearance = await api('/api/characters/blobby/appearance', {
+      method: 'POST', body: JSON.stringify(appearance), type: 'application/json',
+    });
+    toast('Blobby appearance updated.', 'success');
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    appearancePending = false;
+    renderCharacters();
   }
 }
 

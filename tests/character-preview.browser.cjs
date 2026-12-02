@@ -67,6 +67,21 @@ const builtIn = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'character
     assert.equal(await page.locator('#assets').textContent(),
       'All 13 Grok tracks are rendered offline from a sphere with pill-eye decals.');
     assert.equal(await page.locator('#character').getAttribute('aria-label'), 'Surprise Grok');
+    const blobbyResponse = page.waitForResponse(res => res.url().endsWith('/api/character/frame')
+      && res.request().postDataJSON().character === 'blobby');
+    await page.locator('.character-picker label', {hasText: 'Blobby'}).click();
+    await blobbyResponse;
+    assert.equal(await page.locator('#blobby-appearance').isVisible(), true);
+    await page.locator('#blobby-palette').selectOption('1');
+    await page.locator('#blobby-accessory').selectOption('8');
+    const blobbyFrame = page.waitForRequest(request =>
+      request.url().endsWith('/api/character/frame')
+      && request.postDataJSON().palette === 1
+      && request.postDataJSON().accessory === 8);
+    await page.locator('[data-mode="0"]').click();
+    await blobbyFrame;
+    assert.equal(await page.locator('#assets').textContent(),
+      'All 13 Blobby tracks use VS Code pixel art with two palettes and 17 accessories.');
     const copilotResponse = page.waitForResponse(res => res.url().endsWith('/api/character/frame')
       && res.request().postDataJSON().character === 'copilot');
     await page.locator('.character-picker label', {hasText: 'Copilot'}).click();

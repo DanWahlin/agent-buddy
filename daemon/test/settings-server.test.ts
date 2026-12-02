@@ -31,6 +31,10 @@ class FakeService extends EventEmitter {
   modes: string[] = [];
   orientation: {offsetDegrees: number} | null = {offsetDegrees: 0};
   orientationChanges: number[] = [];
+  appearanceChanges: Array<{palette: string; accessory: string | null}> = [];
+  characterAppearance = {palette: 'stable', accessory: null} as {
+    palette: 'stable' | 'insiders'; accessory: string | null;
+  };
   agentActions: string[] = [];
   badges: boolean[] = [];
   desktop: Array<{visible?: boolean; backdrop?: string; size?: string; sounds?: boolean; volume?: number;
@@ -57,11 +61,12 @@ class FakeService extends EventEmitter {
   status() {
     return {state: 'idle', transport: 'usb', connected: this.connected, port: '/dev/test', character: 'copilot',
             mode: 'auto', sessions: 0, wifiPaired: false, firmware: this.firmware,
-            orientation: this.orientation, installing: null, lastInstall: null,
+            orientation: this.orientation, characterAppearance: this.characterAppearance,
+            installing: null, lastInstall: null,
             drivingAgents: [], agents: this.agentStatuses(),
             badges: {enabled: true, active: [], icons: [{id: 'copilot', name: 'GitHub Copilot', color: '#6F7CFF', mask: Buffer.alloc(72).toString('base64')}]},
             desktop: {visible: true, backdrop: 'device', size: 'medium', sounds: false, volume: 30, character: 'copilot',
-                      pack: null},
+                      pack: null, appearance: {palette: 0, accessory: 255}},
             usage: {enabled: true, window: 'today', aic: 902, tokens: null, lines: ['AIC: 902'], summary: ['AIC: 902']}} as never;
   }
   agentStatuses() {
@@ -109,6 +114,11 @@ class FakeService extends EventEmitter {
     this.orientationChanges.push(offsetDegrees);
     this.orientation = {offsetDegrees};
     return this.orientation;
+  }
+  async setCharacterAppearance(appearance: {palette: 'stable' | 'insiders'; accessory: string | null}) {
+    this.characterAppearance = appearance;
+    this.appearanceChanges.push(appearance);
+    return appearance;
   }
   async setAgentBadgesEnabled(enabled: boolean) {
     this.badges.push(enabled);
@@ -382,6 +392,22 @@ test('orientation settings are authenticated, bounded, confirmed, and report una
     assert.equal((await request(1)).status, 409);
     service.connected = false;
     assert.equal((await request(1)).status, 409);
+  });
+
+  test('Blobby appearance settings are authenticated and validated', async () => {
+    await withServer(async call => {
+      const request = (body: unknown, authenticated = true) =>
+        call('/api/characters/blobby/appearance', {
+          method: 'POST', token: authenticated ? token : false,
+          headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+        });
+      assert.equal((await request({palette: 'stable', accessory: null}, false)).status, 401);
+      assert.equal((await request({palette: 'blue', accessory: null})).status, 400);
+      const saved = await request({palette: 'insiders', accessory: 'propeller-hat'});
+      assert.equal(saved.status, 200);
+      assert.deepEqual(JSON.parse(saved.body),
+        {palette: 'insiders', accessory: 'propeller-hat'});
+    });
   });
 });
 

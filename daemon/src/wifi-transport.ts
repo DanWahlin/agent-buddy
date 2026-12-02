@@ -14,6 +14,10 @@ import {
 } from './agent-badges.js';
 import {shouldSendUsage, usagePacket} from './usage-tracker.js';
 import {discoverWifiDevices, loadWifiConfig, type WifiConfig} from './wifi-config.js';
+import {
+  characterAppearancePacket, characterAppearanceProtocol, noCharacterAccessory,
+  type DeviceCharacterAppearance,
+} from './character-appearance.js';
 
 const uploadChunkBytes = 16 * 1024;
 const uploadIdleTimeoutMs = 30000;
@@ -65,6 +69,7 @@ export class WifiTransport {
   // The board the device reports in its status; null when it reports none (see deviceBoard).
   #board: string | null = null;
   #orientation: DeviceOrientation | null = null;
+  #appearance: DeviceCharacterAppearance | null = null;
   #ssidBase64: string | undefined;
   #installing = false;
   #buttons: ButtonCount | null = null;
@@ -110,6 +115,10 @@ export class WifiTransport {
 
   get orientation(): DeviceOrientation | null {
     return this.#connected ? this.#orientation : null;
+  }
+
+  get appearance(): DeviceCharacterAppearance | null {
+    return this.#connected ? this.#appearance : null;
   }
 
   get adaptivePatchRam(): boolean {
@@ -207,6 +216,7 @@ export class WifiTransport {
       const status = await response.json() as {deviceId?: string; boot?: number; character?: string; protocol?: number;
                                                patchRam?: string; ssidBase64?: string; firmware?: string;
                                                buttonPresses?: number; orientationOffsetTenths?: unknown;
+                                               appearancePalette?: unknown; appearanceAccessory?: unknown;
                                                board?: unknown};
       if (status.deviceId?.toLowerCase() !== this.#config.deviceId.toLowerCase()) return false;
       if (!Number.isInteger(status.boot) || Number(status.boot) < 0) return false;
@@ -220,6 +230,18 @@ export class WifiTransport {
         this.#orientation = orientationFromTenths(status.orientationOffsetTenths);
       } else {
         this.#orientation = null;
+      }
+      if (protocol >= characterAppearanceProtocol) {
+        if (!validDeviceAppearance(status.appearancePalette, status.appearanceAccessory)) {
+          console.error('[wifi] The device sent an invalid character appearance.');
+          return false;
+        }
+        this.#appearance = {
+          palette: Number(status.appearancePalette),
+          accessory: Number(status.appearanceAccessory),
+        };
+      } else {
+        this.#appearance = null;
       }
       this.#character = typeof status.character === 'string' ? status.character : null;
       this.#adaptivePatchRam = status.patchRam === 'adaptive';
@@ -278,6 +300,31 @@ export class WifiTransport {
     return operation;
   }
 
+  async setCharacterAppearance(value: DeviceCharacterAppearance): Promise<DeviceCharacterAppearance> {
+    characterAppearancePacket(value);
+    const operation = this.#commands.then(async () => {
+      if (!this.#connected || !this.#config || !this.#endpoint)
+        throw new Error('Connect the Agent Companion first.');
+      if (this.#protocol < characterAppearanceProtocol || !this.#appearance)
+        throw new Error('Update the device firmware to change Blobby’s appearance.');
+      if (this.#installing) throw new Error('Wait for the current installation to finish.');
+      const response = await this.#postBadge(
+        '/appearance', `${value.palette},${value.accessory}`);
+      const body = await response.json() as {
+        appearancePalette?: unknown; appearanceAccessory?: unknown;
+      };
+      if (!validDeviceAppearance(body.appearancePalette, body.appearanceAccessory)
+          || Number(body.appearancePalette) !== value.palette
+          || Number(body.appearanceAccessory) !== value.accessory)
+        throw new Error('The device did not apply the requested character appearance.');
+      this.#appearance = {palette: value.palette, accessory: value.accessory};
+      this.#changed();
+      return this.#appearance;
+    });
+    this.#commands = operation.then(() => undefined, () => undefined);
+    return operation;
+  }
+
   // Sends a firmware image (the app .bin). The device checks the MD5, restarts into it, and goes
   // back to the old firmware if the new one cannot reach Wi-Fi.
   async installFirmware(image: Buffer, md5: string, progress: InstallProgress = () => undefined,
@@ -295,6 +342,7 @@ export class WifiTransport {
       } finally {
         this.#installing = false;
       }
+
     }
     const body = await this.#upload('/firmware', image, {'X-Firmware-MD5': md5}, progress);
     let result: {ok?: unknown; error?: unknown};
@@ -418,7 +466,8 @@ export class WifiTransport {
       });
   }
 
-  async #postBadge(path: '/icon' | '/agents' | '/usage' | '/orientation', body: string): Promise<Response> {
+  async #postBadge(path: '/icon' | '/agents' | '/usage' | '/orientation' | '/appearance',
+                   body: string): Promise<Response> {
     if (!this.#config || !this.#endpoint) throw new Error('The Wi-Fi device is not connected.');
     const response = await fetch(`${this.#endpoint}${path}`, {
       method: 'POST',
@@ -427,7 +476,8 @@ export class WifiTransport {
       signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) throw new Error(`Device rejected ${path === '/orientation'
-      ? 'orientation settings' : 'badge packet'}: ${await response.text()}`);
+      ? 'orientation settings' : path === '/appearance' ? 'character appearance' : 'badge packet'}: ${
+        await response.text()}`);
     return response;
   }
 
@@ -450,6 +500,13 @@ export class WifiTransport {
   #message(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
   }
+}
+
+function validDeviceAppearance(palette: unknown, accessory: unknown): boolean {
+  return Number.isInteger(palette) && Number(palette) >= 0 && Number(palette) <= 1
+    && Number.isInteger(accessory)
+    && (Number(accessory) === noCharacterAccessory
+      || Number(accessory) >= 0 && Number(accessory) <= 16);
 }
 
 interface ButtonCount {

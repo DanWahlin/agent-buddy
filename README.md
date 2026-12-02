@@ -76,7 +76,7 @@ actions are explicit dashboard/CLI commands; normal installation is unchanged.
 - **Six supported agents:** GitHub Copilot, Claude Code, Codex, Grok Build,
   Hermes Agent, and OpenClaw.
 - **Swappable characters:** the device holds one character at a time. It comes
-  with Copilot, and you can install OpenClaw, Claude, Grok, a pack from the
+  with Copilot, and you can install Blobby, OpenClaw, Claude, Grok, a pack from the
   website's [Characters page](https://getagentbuddy.com/characters.html), or
   your own, over USB or Wi-Fi.
 - **Settings:** a local web page for agents, badges, characters, Wi-Fi, the
@@ -703,13 +703,15 @@ The device holds one character at a time. The **Characters** tab in Settings
 shows each character that you can install, with the current one marked
 **Installed**.
 
-The app and release archives include **Copilot**, **OpenClaw**, **Claude**, and
-**Grok**. For more characters, see the website's
+The app and release archives include **Blobby**, **Copilot**, **OpenClaw**,
+**Claude**, and **Grok**. Blobby has selectable **Stable** and **Insiders**
+appearances and 17 hats/accessories; the choice updates the desktop and device
+without reinstalling the character pack. For more characters, see the website's
 [Characters page](https://getagentbuddy.com/characters.html): download a
 pack, then add it in Settings.
 
 <p align="center">
-  <img src="images/settings-characters.png" alt="Characters tab with the four built-in characters, Claude, Copilot, Grok, and OpenClaw. Copilot is installed, and the others have an Install button." width="720">
+  <img src="images/settings-characters.png" alt="Characters tab with the five built-in characters. Blobby includes Stable and Insiders palettes and accessory choices." width="720">
 </p>
 
 - Select **Install** to switch characters. A progress bar tracks the transfer,
@@ -724,7 +726,7 @@ Or switch from the command line:
 
 ```bash
 npm run character                     # List the characters you can install
-npm run character openclaw            # Install OpenClaw (or claude, grok, copilot)
+npm run character blobby              # Install Blobby (or copilot, claude, grok, openclaw)
 npm run character path/to/pack.acpk   # Add a pack and install it
 ```
 
@@ -735,6 +737,10 @@ character again, which it does as soon as the device reconnects.
 Some characters, such as Claude, need newer firmware than others. If the service
 says that a character needs newer device firmware, update the firmware
 ([Update](#update)) and install the character again.
+
+Blobby always installs as a normal character. Its Stable/Insiders and accessory
+controls need firmware protocol 13; older firmware shows Stable with no accessory
+and the app asks you to update before applying a different appearance.
 
 ## Wi-Fi
 
@@ -1109,8 +1115,8 @@ python3 tools/serve_preview.py
 ```
 
 Then open <http://127.0.0.1:8765/character-preview.html>. You can switch
-characters, pause, change playback speed, and trigger each state and touch
-reaction.
+characters, preview Blobby's palettes/accessories, pause, change playback speed,
+and trigger each state and touch reaction.
 
 <p align="center">
   <img src="images/character-lab.webp" alt="Character Lab showing the native Copilot preview, the character picker, and the state controls" width="900">
@@ -1186,8 +1192,10 @@ artwork and agent names belong to their owners. See [TRADEMARKS.md](TRADEMARKS.m
 
 ---
 
-This is an independent project, not an official GitHub or Waveshare product.
+This is an independent project, not an official GitHub, Microsoft, or Waveshare product.
 GitHub Copilot and Claude artwork and product names belong to their respective owners.
+Blobby uses MIT-licensed VS Code chat-pet source artwork; Visual Studio Code and
+its related marks belong to Microsoft.
 
 The Desktop Agent Buddy in [desktop/](desktop/) is by Darren Robinson, a
 derivative of this project made with Dan Wahlin's approval.

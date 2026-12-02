@@ -9,6 +9,7 @@ import {
   keepInstalledPack,
   listCharacters,
   readCharacterThumbnail,
+  readCharacterAccessoryThumbnail,
   removeCharacterPack,
   defaultCharacter,
   loadCharacterPreference,
@@ -44,6 +45,14 @@ test('reads the id and display name from a pack header', () => {
   truncated.writeUInt32LE(1024, 8);
   assert.throws(() => parseCharacterPackHeader(truncated), /size does not match/);
   assert.throws(() => parseCharacterPackHeader(pack('Bad')), /id or name/);
+});
+
+test('Blobby exposes both palettes and all accessory thumbnails from its pack', async () => {
+  const loaded = await readCharacterPack('blobby');
+  assert.equal(loaded.appearance?.palettes.length, 2);
+  assert.equal(loaded.appearance?.accessories.length, 17);
+  const image = await readCharacterAccessoryThumbnail('blobby', 'propeller-hat');
+  assert.ok(image?.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])));
 });
 
 test('large blink patches need firmware that keeps internal RAM free for Wi-Fi', () => {

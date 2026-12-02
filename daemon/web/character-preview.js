@@ -48,6 +48,7 @@ export class CharacterPreview {
     this.context = null;
     this.image = null;
     this.dirty = false;
+    this.appearance = {palette: 0, accessory: 255};
     canvas.hidden = true;
     canvas.dataset.previewState = 'paused';
   }
@@ -63,8 +64,15 @@ export class CharacterPreview {
     canvas.dataset.previewState = this.failed ? 'error' : 'paused';
   }
 
-  update(character, active) {
+  update(character, active, appearance = this.appearance) {
     const wasActive = this.active;
+    const changedAppearance = appearance.palette !== this.appearance.palette
+      || appearance.accessory !== this.appearance.accessory;
+    this.appearance = appearance;
+    if (changedAppearance && this.engine?._ac_appearance) {
+      this.engine._ac_appearance(appearance.palette, appearance.accessory);
+      this.dirty = true;
+    }
     if (character !== this.character) {
       this.stop();
       this.abort?.abort();
@@ -119,6 +127,7 @@ export class CharacterPreview {
       this.context = null;
       this.image = null;
       engine._ac_mode(0, 0);
+      engine._ac_appearance?.(this.appearance.palette, this.appearance.accessory);
       this.loaded = character;
       this.dirty = true;
       if (this.active) return this.start();

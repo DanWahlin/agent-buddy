@@ -21,6 +21,7 @@ class CharacterPackTests(unittest.TestCase):
         cls.copilot = (ROOT / "build/characters/copilot.acpk").read_bytes()
         cls.openclaw = (ROOT / "build/characters/openclaw.acpk").read_bytes()
         cls.grok = (ROOT / "build/characters/grok.acpk").read_bytes()
+        cls.blobby = (ROOT / "build/characters/blobby.acpk").read_bytes()
 
     def test_built_in_packs_wrap_the_validated_exports_unchanged(self):
         copilot = packs.decode(self.copilot, 0xDE0000)
@@ -42,15 +43,27 @@ class CharacterPackTests(unittest.TestCase):
             packs.build()
         self.assertEqual({path: path.stat().st_mtime_ns for path in self.paths.values()}, before)
         assembly = (ROOT / packs.HOST_ASSEMBLY).read_text()
-        for symbol in ("kCopilotPack", "kCopilotPackEnd", "kOpenClawPack", "kOpenClawPackEnd",
-                       "kGrokPack", "kGrokPackEnd"):
+        for symbol in ("kBlobbyPack", "kBlobbyPackEnd", "kCopilotPack", "kCopilotPackEnd",
+                       "kOpenClawPack", "kOpenClawPackEnd", "kGrokPack", "kGrokPackEnd"):
             self.assertIn(f"{symbol}:", assembly)
 
-    def test_only_the_four_shipped_characters_are_built_in(self):
-        expected = ["claude", "copilot", "grok", "openclaw"]
+    def test_only_the_five_shipped_characters_are_built_in(self):
+        expected = ["blobby", "claude", "copilot", "grok", "openclaw"]
         self.assertEqual(json.loads((ROOT / "characters/built-in.json").read_text()), expected)
         self.assertEqual([path.name for path in packs.discover_characters()], expected)
         self.assertEqual(sorted(path.stem for path in self.paths.values()), expected)
+
+    def test_blobby_carries_two_palettes_and_all_accessories(self):
+        decoded = packs.decode(self.blobby)
+        self.assertEqual((decoded["id"], decoded["name"], decoded["layout"]),
+                         ("blobby", "Blobby", packs.LAYOUT_FULL_FRAME))
+        appearance = decoded["appearance"]
+        self.assertEqual(appearance["palettes"],
+                         [{"id": "stable", "name": "Stable"},
+                          {"id": "insiders", "name": "Insiders"}])
+        self.assertEqual(len(appearance["accessories"]), 17)
+        self.assertIn("propeller-hat",
+                      [accessory["id"] for accessory in appearance["accessories"]])
 
     def test_builtin_roster_rejects_add_on_source_folders(self):
         with tempfile.TemporaryDirectory() as temporary:

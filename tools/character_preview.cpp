@@ -1,4 +1,5 @@
 #include "../firmware/AgentCompanion/src/CharacterEffects.h"
+#include "../firmware/AgentCompanion/src/CharacterAppearance.h"
 #include "../firmware/AgentCompanion/src/CharacterFrame.h"
 #include "../firmware/AgentCompanion/src/CharacterMotion.h"
 #include "../firmware/AgentCompanion/src/FullFrameRenderer.h"
@@ -125,13 +126,15 @@ int main() {
   std::vector<uint16_t> openFirst(patchPixels), openSecond(patchPixels), patch(patchPixels);
   std::vector<uint16_t> fullFrameScratch(kCharacterFrameWidth * kFrameHeight);
   std::vector<uint16_t> fullFrameCached(kCharacterFrameWidth * kCharacterFrameHeight);
+  std::vector<uint16_t> appearanceScratch(BlobbyAppearanceRenderer::kScratchPixels);
   SpriteRenderer renderer(openFirst.data(), openSecond.data(), patch.data(), patchPixels,
                           first.data(), second.data(), inflateSpriteHost,
                           kCharacterFrameWidth, kCharacterFrameHeight);
   std::vector<uint16_t> badgeOverlay(CharacterEffects::kOverlayScratchPixels);
   CharacterEffects effects(first.data(), second.data(), nullptr, badgeOverlay.data());
+  BlobbyAppearanceRenderer appearance(appearanceScratch.data(), inflateSpriteHost);
   FullFrameRenderer fullFrame(
-      fullFrameScratch.data(), fullFrameCached.data(), inflateSpriteHost);
+      fullFrameScratch.data(), fullFrameCached.data(), inflateSpriteHost, &appearance);
   CharacterSprite sprite(&renderer, &fullFrame);
   CharacterMotion motion(20260911);
   if (motion.error()) {
@@ -147,9 +150,10 @@ int main() {
     double requestedMode, requestedPlaying, requestedDirection;
     std::string character;
     std::string extra;
+    int requestedPalette = 0, requestedAccessory = kNoAccessory;
     std::istringstream input(line);
     if (!(input >> dt >> requestedMode >> requestedPlaying >> character >> requestedDirection)
-        || (input >> extra) || !std::isfinite(dt) || dt < 0 || dt > 86400
+        || !std::isfinite(dt) || dt < 0 || dt > 86400
         || !std::isfinite(requestedMode) || requestedMode < -1 || requestedMode > 5
         || std::floor(requestedMode) != requestedMode
         || !std::isfinite(requestedPlaying) || (requestedPlaying != 0 && requestedPlaying != 1)
@@ -158,6 +162,15 @@ int main() {
         || std::floor(requestedDirection) != requestedDirection) {
       std::cout << "ERR Invalid character command\n" << std::flush;
       continue;
+    }
+    input >> std::ws;
+    if (!input.eof()) {
+      if (!(input >> requestedPalette >> requestedAccessory) || (input >> extra)
+          || !setCharacterAppearance(
+              static_cast<uint8_t>(requestedPalette), static_cast<uint8_t>(requestedAccessory))) {
+        std::cout << "ERR Invalid character appearance\n" << std::flush;
+        continue;
+      }
     }
     const int mode = static_cast<int>(requestedMode), playing = static_cast<int>(requestedPlaying);
     if (mode >= 0 && !applyModeRequest(motion, {static_cast<CharacterMode>(mode)})) {
