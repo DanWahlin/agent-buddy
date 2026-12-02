@@ -575,6 +575,24 @@
       </div>
     </form>
   </dialog>
+  <dialog id="appearance" class="confirm appearance-dialog" aria-labelledby="appearance-title" aria-describedby="appearance-hint">
+    <form method="dialog">
+      <div class="appearance-art"><img id="appearance-image" alt="" hidden></div>
+      <div class="appearance-body">
+        <div>
+          <p class="confirm-context">Character</p>
+          <h2 id="appearance-title"></h2>
+          <p id="appearance-hint" class="appearance-hint"></p>
+        </div>
+        <div id="appearance-options" class="character-appearance"></div>
+        <div class="confirm-actions">
+          <button type="submit" value="reinstall" class="secondary appearance-reinstall" id="appearance-reinstall" hidden>Reinstall</button>
+          <button type="submit" value="cancel" class="secondary">Cancel</button>
+          <button type="submit" value="ok" id="appearance-ok">Install</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
   <script src="/app.js" type="module"></script>
 </body>
 </html>

@@ -1,4 +1,5 @@
 import {Onboarding} from './onboarding.js';
+import {CharacterStill} from './character-preview.js';
 
 const $ = id => document.getElementById(id);
 const stateNames = {
@@ -409,22 +410,68 @@ function renderStatus() {
 const closeIcon = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">'
   + '<path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 
+const defaultLook = {palette: 'stable', accessory: null};
+// Stills of a character in a chosen look, for its card and the appearance dialog.
+const stills = new CharacterStill({
+  loadPack: id => api(`/api/characters/${encodeURIComponent(id)}/preview-pack`, {binary: true}),
+});
+const stillUrls = new Map();
+let appearancePreview = 0;
+
+function thumbnailUrl(entry) {
+  return `/api/characters/${encodeURIComponent(entry.id)}/thumbnail?token=${token}`;
+}
+
+// The engine's palette and accessory numbers for a look that the service names by id.
+function appearanceIndices(entry, look) {
+  const palette = entry.appearance.palettes.findIndex(option => option.id === look.palette);
+  const accessory = entry.appearance.accessories.findIndex(option => option.id === look.accessory);
+  return {palette: Math.max(palette, 0), accessory: accessory < 0 ? 255 : accessory};
+}
+
+// A still of the character in `look`, or null when the engine can't draw it. At the card's
+// scale, the default look is the pack thumbnail itself.
+function lookStill(entry, look, scale = 2) {
+  const indices = appearanceIndices(entry, look);
+  if (scale === 2 && indices.palette === 0 && indices.accessory === 255)
+    return Promise.resolve(thumbnailUrl(entry));
+  const revision = status?.charactersRevision ?? 0;
+  const key = [entry.id, revision, indices.palette, indices.accessory, scale].join(':');
+  if (!stillUrls.has(key)) {
+    stillUrls.set(key, stills.render(entry.id, revision, indices, scale).catch(error => {
+      // The next card or preview tries again; until then the pack thumbnail stands in.
+      stillUrls.delete(key);
+      console.error(`Couldn't draw ${entry.name}: ${error.message}`);
+      return null;
+    }));
+  }
+  return stillUrls.get(key);
+}
+
 function renderCharacters() {
   const list = $('characters');
   list.replaceChildren();
   const busy = !status?.connected || Boolean(status?.installing);
+  const desktopOnly = Boolean(status && !status.connected && status.desktop?.visible);
   for (const entry of characters) {
     const item = document.createElement('li');
-    item.className = `character${entry.appearance ? ' appearance-character' : ''}${
-      entry.installed ? ' installed' : ''}`;
+    item.className = `character${entry.installed ? ' installed' : ''}`;
 
     const art = document.createElement('div');
     art.className = 'art';
     if (entry.thumbnail) {
       const image = document.createElement('img');
       image.alt = `${entry.name} character`;
-      image.src = `/api/characters/${encodeURIComponent(entry.id)}/thumbnail?token=${token}`;
-      art.append(image);
+      if (entry.appearance) {
+        // The card shows the chosen look once the engine has drawn it.
+        void lookStill(entry, {...defaultLook, ...status?.characterAppearance}).then(url => {
+          image.src = url ?? thumbnailUrl(entry);
+          art.append(image);
+        });
+      } else {
+        image.src = thumbnailUrl(entry);
+        art.append(image);
+      }
     } else {
       art.textContent = entry.name.slice(0, 1).toUpperCase();
     }
@@ -444,7 +491,16 @@ function renderCharacters() {
     actions.className = 'actions';
     const install = document.createElement('button');
     install.type = 'button';
-    if (status && !status.connected && status.desktop?.visible) {
+    if (entry.appearance) {
+      // A character with appearance options gets its look in a dialog before it is installed or
+      // shown on the desktop, and the same dialog changes the look later.
+      const shown = desktopOnly ? status.desktop.character === entry.id : entry.installed;
+      const mode = shown ? 'customize' : desktopOnly ? 'desktop' : 'install';
+      install.textContent = {customize: 'Customize', desktop: 'Show on desktop', install: 'Install'}[mode];
+      install.className = shown ? 'secondary' : '';
+      install.disabled = appearancePending || Boolean(status?.installing) || (mode === 'install' && busy);
+      install.addEventListener('click', () => void customizeCharacter(entry, mode));
+    } else if (desktopOnly) {
       // No device to install on, so choose what the desktop shows. The device
       // gets the same character when it next connects without one.
       const showing = status.desktop.character === entry.id;
@@ -461,7 +517,6 @@ function renderCharacters() {
     }
     actions.append(install);
     body.append(name, actions);
-    if (entry.appearance) body.append(createAppearanceControls(entry));
     item.append(art, body);
     // The installed character stays until another one replaces it.
     if (!entry.builtIn && !entry.installed) {
@@ -479,38 +534,22 @@ function renderCharacters() {
   }
 }
 
-function createAppearanceControls(entry) {
-  const selected = status?.characterAppearance ?? {palette: 'stable', accessory: null};
-  const canUseDevice = !status?.connected || (status.device?.protocol ?? 0) >= 13;
-  const disabled = appearancePending || Boolean(status?.installing) || !canUseDevice;
-  const container = document.createElement('div');
-  container.className = 'character-appearance';
-
-  const heading = document.createElement('div');
-  heading.className = 'appearance-heading';
-  const title = document.createElement('strong');
-  title.textContent = 'Make Blobby yours';
-  const hint = document.createElement('span');
-  hint.textContent = canUseDevice
-    ? 'Updates the device and desktop without reinstalling.'
-    : 'Update the device firmware to change the connected Blobby.';
-  heading.append(title, hint);
-
-  const palette = document.createElement('fieldset');
-  palette.className = 'appearance-palettes';
+// The palette and accessory buttons of the appearance dialog; `choose` gets each change.
+function appearanceChoices(entry, enabled, choose) {
+  const palettes = document.createElement('fieldset');
+  palettes.className = 'appearance-palettes';
   const legend = document.createElement('legend');
   legend.textContent = 'Appearance';
-  palette.append(legend);
+  palettes.append(legend);
   for (const option of entry.appearance.palettes) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = `secondary palette-${option.id}`;
+    button.dataset.palette = option.id;
     button.textContent = option.name;
-    button.setAttribute('aria-pressed', String(selected.palette === option.id));
-    button.disabled = disabled;
-    button.addEventListener('click', () =>
-      void updateBlobbyAppearance({palette: option.id, accessory: selected.accessory}));
-    palette.append(button);
+    button.disabled = !enabled;
+    button.addEventListener('click', () => choose({palette: option.id}));
+    palettes.append(button);
   }
 
   const accessories = document.createElement('fieldset');
@@ -518,15 +557,14 @@ function createAppearanceControls(entry) {
   const accessoryLegend = document.createElement('legend');
   accessoryLegend.textContent = 'Accessory';
   accessories.append(accessoryLegend);
-  const options = [{id: null, name: 'None'}, ...entry.appearance.accessories];
-  for (const option of options) {
+  for (const option of [{id: null, name: 'None'}, ...entry.appearance.accessories]) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'secondary';
+    button.dataset.accessory = option.id ?? '';
     button.title = option.name;
     button.setAttribute('aria-label', option.name);
-    button.setAttribute('aria-pressed', String(selected.accessory === option.id));
-    button.disabled = disabled;
+    button.disabled = !enabled;
     if (option.id) {
       const image = document.createElement('img');
       image.alt = '';
@@ -536,30 +574,87 @@ function createAppearanceControls(entry) {
     } else {
       const none = document.createElement('span');
       none.className = 'no-accessory';
-      none.textContent = 'None';
       button.append(none);
     }
     const label = document.createElement('span');
     label.className = 'accessory-label';
     label.textContent = option.name;
     button.append(label);
-    button.addEventListener('click', () =>
-      void updateBlobbyAppearance({palette: selected.palette, accessory: option.id}));
+    button.addEventListener('click', () => choose({accessory: option.id}));
     accessories.append(button);
   }
-  container.append(heading, palette, accessories);
-  return container;
+  return [palettes, accessories];
 }
 
-async function updateBlobbyAppearance(appearance) {
-  if (appearancePending) return;
+// Chooses the look of a character with appearance options. Resolves to {action, look}, where
+// action is 'ok' or 'reinstall', or to null when the dialog closes without a choice.
+function chooseAppearance(entry, mode) {
+  const dialog = $('appearance');
+  if (dialog.open || $('confirm').open) {
+    toast('Complete or cancel the open dialog first.', 'error');
+    return Promise.resolve(null);
+  }
+  const canChange = !status?.connected || (status.device?.protocol ?? 0) >= 13;
+  let look = {...defaultLook, ...status?.characterAppearance};
+  const options = $('appearance-options');
+  const image = $('appearance-image');
+  const show = () => {
+    for (const button of options.querySelectorAll('[data-palette]'))
+      button.setAttribute('aria-pressed', String(button.dataset.palette === look.palette));
+    for (const button of options.querySelectorAll('[data-accessory]'))
+      button.setAttribute('aria-pressed', String((button.dataset.accessory || null) === look.accessory));
+    const request = ++appearancePreview;
+    void lookStill(entry, look, 1).then(url => {
+      if (request !== appearancePreview) return;
+      image.src = url ?? thumbnailUrl(entry);
+      image.hidden = false;
+    });
+  };
+  $('appearance-title').textContent = mode === 'install' ? `Install ${entry.name}`
+    : mode === 'desktop' ? `Show ${entry.name} on the desktop` : `Customize ${entry.name}`;
+  $('appearance-hint').textContent = !canChange
+    ? `Update the device firmware to change the connected ${entry.name}.`
+    : mode === 'customize' ? 'Updates the device and desktop without reinstalling.'
+      : 'You can change the look later without reinstalling.';
+  $('appearance-ok').textContent = mode === 'install' ? 'Install' : mode === 'desktop' ? 'Show on desktop' : 'Save';
+  $('appearance-ok').disabled = mode === 'customize' && !canChange;
+  $('appearance-reinstall').hidden = !(mode === 'customize' && status?.connected && entry.installed);
+  image.alt = `${entry.name} character`;
+  image.hidden = true;
+  options.replaceChildren(...appearanceChoices(entry, canChange, choice => {
+    look = {...look, ...choice};
+    show();
+  }));
+  show();
+  dialog.returnValue = '';
+  dialog.showModal();
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => resolve(['ok', 'reinstall'].includes(dialog.returnValue)
+      ? {action: dialog.returnValue, look} : null), {once: true});
+  });
+}
+
+async function customizeCharacter(entry, mode) {
+  const choice = await chooseAppearance(entry, mode);
+  if (!choice || !status) return;
+  const saved = {...defaultLook, ...status.characterAppearance};
+  const changed = choice.look.palette !== saved.palette || choice.look.accessory !== saved.accessory;
   appearancePending = true;
   renderCharacters();
   try {
-    status.characterAppearance = await api('/api/characters/blobby/appearance', {
-      method: 'POST', body: JSON.stringify(appearance), type: 'application/json',
-    });
-    toast('Blobby appearance updated.', 'success');
+    // The look goes first: the device can't change it while it installs a character.
+    if (changed) {
+      status.characterAppearance = await api(`/api/characters/${encodeURIComponent(entry.id)}/appearance`, {
+        method: 'POST', body: JSON.stringify(choice.look), type: 'application/json',
+      });
+    }
+    if (mode === 'install' || choice.action === 'reinstall') {
+      await api(`/api/characters/${encodeURIComponent(entry.id)}/install`, {method: 'POST'});
+    } else if (mode === 'desktop') {
+      await updateDesktop({character: entry.id}, `${entry.name} is on the desktop.`);
+    } else if (changed) {
+      toast(`${entry.name} appearance updated.`, 'success');
+    }
   } catch (error) {
     toast(error.message, 'error');
   } finally {
@@ -1786,7 +1881,10 @@ function onStatus(next) {
   renderFirmware();
   renderAgents();
   renderSetup();
-  if (previous?.onboarding?.completed === false) renderCharacters();
+  // A look chosen somewhere else (setup, another Settings window) shows on the character's card.
+  if (previous?.onboarding?.completed === false
+      || JSON.stringify(previous?.characterAppearance) !== JSON.stringify(next.characterAppearance))
+    renderCharacters();
 }
 
 // Without a valid link, the rest of the page can't load anything, so show only the instructions.

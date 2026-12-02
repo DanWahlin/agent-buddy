@@ -189,27 +189,19 @@ main {
 .character .name .badge { flex: none; margin-top: .12rem; }
 .character .actions { margin-top: auto; }
 .character .actions button { flex: 1; }
-.character.appearance-character {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: minmax(180px, .85fr) minmax(300px, 1.45fr);
-}
-.character.appearance-character .art { height: 100%; aspect-ratio: auto; min-height: 250px; }
-.character-appearance {
-  display: grid;
-  gap: .8rem;
-  padding-top: .3rem;
-  border-top: 1px solid var(--border);
-}
-.appearance-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; }
-.appearance-heading strong { font-size: .95rem; }
-.appearance-heading span { color: var(--muted); font-size: .78rem; }
+.confirm.appearance-dialog { width: min(92vw, 880px); max-width: min(92vw, 880px); padding: 0; }
+.appearance-dialog form { display: grid; grid-template-columns: minmax(200px, .85fr) minmax(320px, 1.45fr); }
+.appearance-art { background: #000; display: grid; place-items: center; min-height: 260px; }
+.appearance-art img { width: 100%; height: auto; }
+.appearance-body { padding: 1.5rem; display: grid; gap: 1rem; align-content: start; min-width: 0; }
+.appearance-dialog .appearance-hint { margin: .35rem 0 0; color: var(--muted); font-size: .85rem; }
+.appearance-dialog .confirm-actions { margin-top: .25rem; }
+.appearance-dialog .appearance-reinstall { margin-right: auto; }
+.character-appearance { display: grid; gap: .8rem; }
 .character-appearance fieldset { min-width: 0; padding: 0; border: 0; }
 .character-appearance legend { margin-bottom: .45rem; color: var(--muted); font-size: .75rem; font-weight: 700; }
-.appearance-palettes { display: flex; gap: .45rem; }
-.appearance-palettes legend { float: left; width: 100%; }
+.appearance-palettes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .45rem; }
 .appearance-palettes button {
-  flex: 1;
   padding: .6rem .55rem;
   font-size: .85rem;
   border-radius: 10px;
@@ -259,7 +251,7 @@ main {
   border-radius: 8px;
   background: #000;
 }
-.no-accessory { display: grid; width: 40px; height: 40px; place-items: center; font-size: .65rem; }
+.no-accessory { display: block; width: 40px; height: 40px; border: 1px dashed var(--border); border-radius: 8px; }
 .accessory-label {
   width: 100%;
   overflow: hidden;
@@ -270,8 +262,9 @@ main {
   white-space: nowrap;
 }
 @media (max-width: 680px) {
-  .character.appearance-character { grid-column: 1 / -1; display: flex; }
-  .character.appearance-character .art { aspect-ratio: 206 / 176; min-height: 0; height: auto; }
+  .appearance-dialog form { grid-template-columns: 1fr; }
+  .appearance-art { min-height: 0; }
+  .appearance-art img { max-width: 280px; }
   .appearance-accessories { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
 }
 .badge { font-size: .72rem; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: .1rem .5rem; white-space: nowrap; }

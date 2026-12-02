@@ -738,9 +738,11 @@ Some characters, such as Claude, need newer firmware than others. If the service
 says that a character needs newer device firmware, update the firmware
 ([Update](#update)) and install the character again.
 
-Blobby always installs as a normal character. Its Stable/Insiders and accessory
-controls need firmware protocol 13; older firmware shows Stable with no accessory
-and the app asks you to update before applying a different appearance.
+Blobby always installs as a normal character. In Settings, **Install** first opens
+a preview where you pick Stable or Insiders and an accessory; after that,
+**Customize** changes the look without reinstalling. These looks need firmware
+protocol 13; older firmware shows Stable with no accessory and the app asks you
+to update before applying a different appearance.
 
 ## Wi-Fi
 
