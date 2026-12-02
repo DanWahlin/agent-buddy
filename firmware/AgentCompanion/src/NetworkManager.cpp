@@ -3,6 +3,7 @@
 #include "Deadline.h"
 #include "DeviceCommands.h"
 #include "OrientationSettings.h"
+#include "CharacterAppearance.h"
 
 #include <Arduino.h>
 #include <DNSServer.h>
@@ -217,14 +218,12 @@ void NetworkManager::handleAppearance() {
     return;
   }
   unsigned palette, accessory;
-  char extra = 0;
-  if (std::sscanf(server.arg("plain").c_str(), "%u,%u%c",
-                  &palette, &accessory, &extra) != 2) {
+  if (!parseCharacterAppearancePayload(
+          server.arg("plain").c_str(), palette, accessory)) {
     server.send(400, "application/json", "{\"error\":\"Invalid character appearance\"}");
     return;
   }
-  if (const char* error = appearance_->configure(
-          static_cast<uint8_t>(palette), static_cast<uint8_t>(accessory))) {
+  if (const char* error = appearance_->configure(palette, accessory)) {
     server.send(409, "application/json", String("{\"error\":\"") + error + "\"}");
     return;
   }

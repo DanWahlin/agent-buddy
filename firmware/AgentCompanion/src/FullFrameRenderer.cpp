@@ -55,7 +55,7 @@ bool FullFrameRenderer::render(const CharacterState& state, uint16_t* frame) {
   const unsigned frameIndex = pose.direction * kSpriteSteps + index;
   const unsigned blockIndex = frameIndex * kSpriteBlinkLevels + pose.blinkLevel;
   const uint64_t key = (static_cast<uint64_t>(
-      appearance_ ? appearance_->cacheKey(state.effectSeconds) : 0) << 32)
+      appearance_ ? appearance_->cacheKey() : 0) << 32)
       | static_cast<uint32_t>(blockIndex * 256 + pose.blinkBlend);
   if (cacheKey_ == key) {
     std::memcpy(frame, cached_,
@@ -92,7 +92,7 @@ bool FullFrameRenderer::render(const CharacterState& state, uint16_t* frame) {
       }
     }
   }
-  if (appearance_ && !appearance_->apply(*pack, state, state.effectSeconds, cached_)) {
+  if (appearance_ && !appearance_->apply(*pack, state, cached_)) {
     error_ = appearance_->error();
     return false;
   }

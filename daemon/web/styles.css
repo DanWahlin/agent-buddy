@@ -190,7 +190,7 @@ main {
 .character .actions { margin-top: auto; }
 .character .actions button { flex: 1; }
 .character.appearance-character {
-  grid-column: span 2;
+  grid-column: 1 / -1;
   display: grid;
   grid-template-columns: minmax(180px, .85fr) minmax(300px, 1.45fr);
 }
@@ -228,6 +228,7 @@ main {
 .appearance-palettes .palette-insiders::before { background: #24bfa5; }
 .appearance-palettes button[aria-pressed="true"] {
   border-color: var(--accent);
+  background: color-mix(in srgb, var(--panel-2) 70%, var(--accent) 30%);
   box-shadow: 0 0 0 1px var(--accent) inset;
 }
 .appearance-accessories {
@@ -269,7 +270,7 @@ main {
   white-space: nowrap;
 }
 @media (max-width: 680px) {
-  .character.appearance-character { grid-column: auto; display: flex; }
+  .character.appearance-character { grid-column: 1 / -1; display: flex; }
   .character.appearance-character .art { aspect-ratio: 206 / 176; min-height: 0; height: auto; }
   .appearance-accessories { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
 }

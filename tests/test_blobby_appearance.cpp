@@ -48,14 +48,24 @@ int main() {
   }
   assert(frames.size() > 30);
 
+  unsigned palette, accessory;
+  assert(parseCharacterAppearancePayload("1,255", palette, accessory));
+  assert(palette == 1 && accessory == 255);
+  assert(!parseCharacterAppearancePayload("256,0", palette, accessory));
+  assert(!parseCharacterAppearancePayload("0,4294967296", palette, accessory));
+  assert(!parseCharacterAppearancePayload("-1,0", palette, accessory));
+  assert(!parseCharacterAppearancePayload("1,0x", palette, accessory));
+
   assert(setCharacterAppearance(0, 8));
   state.effectSeconds = 0;
   assert(renderer.render(state, frame.data()));
   previous = frame;
   state.effectSeconds = .09f;
   assert(renderer.render(state, frame.data()));
-  assert(frame != previous);
+  assert(frame == previous);
 
+  assert(!setCharacterAppearance(256, kNoAccessory));
+  assert(!setCharacterAppearance(0, 256));
   assert(!setCharacterAppearance(2, kNoAccessory));
   assert(!setCharacterAppearance(0, kAppearanceAccessoryCount));
   std::puts("PASS: Blobby palettes and all accessories render, cache and animate");

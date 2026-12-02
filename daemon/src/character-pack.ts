@@ -71,7 +71,8 @@ export function characterRequestValue(value: string, cwd: string): string {
 }
 
 // Validates the header fields the daemon relies on; the device validates the rest.
-export function parseCharacterPackHeader(header: Buffer, fileBytes = header.length): CharacterPackHeader {
+export function parseCharacterPackHeader(header: Buffer, fileBytes = header.length,
+                                         readAppearance = true): CharacterPackHeader {
   if (header.length < headerBytes || header.toString('ascii', 0, 4) !== 'ACPK'
       || header.readUInt16LE(4) !== 1 || header.readUInt16LE(6) !== headerBytes)
     throw new Error('Not a version 1 character pack (.acpk).');
@@ -91,7 +92,8 @@ export function parseCharacterPackHeader(header: Buffer, fileBytes = header.leng
   const thumbnail = bytes > 0 && offset >= headerBytes && offset + bytes <= dataOffset
     && dataOffset <= fileBytes ? {offset, bytes} : null;
   const maxPatchPixels = header.readUInt8(12) === 1 ? header.readUInt32LE(68) : 0;
-  const appearance = parseCharacterAppearance(header, dataOffset, fileBytes);
+  const appearance = readAppearance
+    ? parseCharacterAppearance(header, dataOffset, fileBytes) : undefined;
   return {
     id, name, thumbnail, maxPatchPixels,
     ...(appearance ? {appearance} : {}),
@@ -109,8 +111,17 @@ export function packNeedsFirmwareUpdate(pack: Pick<CharacterPackHeader, 'maxPatc
 }
 
 async function readPackHeader(path: string): Promise<CharacterPackHeader & {bytes: number}> {
-  const data = await readFile(path);
-  return {...parseCharacterPackHeader(data), bytes: data.length};
+  const file = await open(path, 'r');
+  try {
+    const {size} = await file.stat();
+    const header = Buffer.alloc(headerBytes);
+    await file.read(header, 0, header.length, 0);
+    const parsed = parseCharacterPackHeader(header, size, false);
+    const appearance = await readPackAppearance(file, header, size);
+    return {...parsed, ...(appearance ? {appearance} : {}), bytes: size};
+  } finally {
+    await file.close();
+  }
 }
 
 export async function readCharacterPack(value: string): Promise<CharacterPackFile> {
@@ -177,8 +188,14 @@ export async function readCharacterThumbnail(id: string): Promise<Buffer | null>
   }
 }
 
-function parseCharacterAppearance(pack: Buffer, dataOffset: number, fileBytes: number):
-    CharacterPackAppearance | undefined {
+interface CharacterAppearanceLocation {
+  dataOffset: number;
+  offset: number;
+  bytes: number;
+}
+
+function characterAppearanceLocation(pack: Buffer, dataOffset: number, fileBytes: number):
+    CharacterAppearanceLocation | undefined {
   const marker = pack.subarray(192, 196);
   if (marker.equals(Buffer.alloc(4))) return undefined;
   if (!marker.equals(Buffer.from('ACAP')) || pack.length < 204)
@@ -189,34 +206,75 @@ function parseCharacterAppearance(pack: Buffer, dataOffset: number, fileBytes: n
       || extensionBytes > fileBytes - dataOffset - extensionOffset
       || extensionBytes < 30)
     throw new Error('Character appearance extension is outside the pack data.');
-  const at = dataOffset + extensionOffset;
-  if (pack.subarray(at, at + 4).toString('ascii') !== 'BLEX'
-      || pack.readUInt16LE(at + 4) !== 1
-      || pack.readUInt16LE(at + 6) !== 17
-      || pack.readUInt16LE(at + 8) !== 2
-      || pack.readUInt32LE(at + 10) !== 13 * 24)
+  return {dataOffset, offset: extensionOffset, bytes: extensionBytes};
+}
+
+function parseCharacterAppearanceExtension(extension: Buffer, extensionBytes: number):
+    CharacterPackAppearance {
+  if (extension.length < 30
+      || extension.subarray(0, 4).toString('ascii') !== 'BLEX'
+      || extension.readUInt16LE(4) !== 1
+      || extension.readUInt16LE(6) !== 17
+      || extension.readUInt16LE(8) !== 2
+      || extension.readUInt32LE(10) !== 13 * 24)
     throw new Error('Character appearance extension metadata is invalid.');
-  const tableOffset = pack.readUInt32LE(at + 14);
-  const tableBytes = pack.readUInt32LE(at + 18);
-  const rigOffset = pack.readUInt32LE(at + 22);
-  const rigBytes = pack.readUInt32LE(at + 26);
+  const tableOffset = extension.readUInt32LE(14);
+  const tableBytes = extension.readUInt32LE(18);
+  const rigOffset = extension.readUInt32LE(22);
+  const rigBytes = extension.readUInt32LE(26);
   if (tableOffset !== 30 || tableBytes !== 17 * 260 || rigOffset !== tableOffset + tableBytes
-      || rigBytes !== 13 * 24 * 12 || at + rigOffset + rigBytes > at + extensionBytes)
+      || rigBytes !== 13 * 24 * 12 || rigOffset + rigBytes > extensionBytes
+      || tableOffset + tableBytes > extension.length)
     throw new Error('Character appearance extension sections are invalid.');
   const accessories = [];
   for (let index = 0; index < 17; ++index) {
-    const record = at + tableOffset + index * 260;
-    const id = textField(pack, record, 24);
-    const name = textField(pack, record + 24, 32);
-    if (!isAppearanceId(id) || !name || pack.readUInt16LE(record + 56) !== 96)
+    const record = tableOffset + index * 260;
+    const id = textField(extension, record, 24);
+    const name = textField(extension, record + 24, 32);
+    if (!isAppearanceId(id) || !name || extension.readUInt16LE(record + 56) !== 96)
       throw new Error('Character appearance accessory metadata is invalid.');
-    const thumbnailBytes = pack.readUInt32LE(record + 64);
+    const thumbnailOffset = extension.readUInt32LE(record + 60);
+    const thumbnailBytes = extension.readUInt32LE(record + 64);
+    if (!thumbnailBytes || thumbnailOffset >= extensionBytes
+        || thumbnailBytes > extensionBytes - thumbnailOffset)
+      throw new Error('Character appearance thumbnail is outside the extension.');
     accessories.push({id, name, thumbnail: thumbnailBytes > 0});
   }
   return {
     palettes: [{id: 'stable', name: 'Stable'}, {id: 'insiders', name: 'Insiders'}],
     accessories,
   };
+}
+
+function parseCharacterAppearance(pack: Buffer, dataOffset: number, fileBytes: number):
+    CharacterPackAppearance | undefined {
+  const location = characterAppearanceLocation(pack, dataOffset, fileBytes);
+  if (!location) return undefined;
+  const at = location.dataOffset + location.offset;
+  if (at > pack.length || location.bytes > pack.length - at)
+    throw new Error('Character appearance extension is incomplete.');
+  return parseCharacterAppearanceExtension(
+    pack.subarray(at, at + location.bytes), location.bytes);
+}
+
+async function readPackAppearance(file: Awaited<ReturnType<typeof open>>,
+                                  header: Buffer, fileBytes: number):
+    Promise<CharacterPackAppearance | undefined> {
+  const location = characterAppearanceLocation(header, header.readUInt32LE(140), fileBytes);
+  if (!location) return undefined;
+  const extensionStart = location.dataOffset + location.offset;
+  const extensionHeader = Buffer.alloc(30);
+  await file.read(extensionHeader, 0, extensionHeader.length, extensionStart);
+  if (extensionHeader.toString('ascii', 0, 4) !== 'BLEX')
+    throw new Error('Character appearance extension metadata is invalid.');
+  const tableOffset = extensionHeader.readUInt32LE(14);
+  const tableBytes = extensionHeader.readUInt32LE(18);
+  if (tableOffset !== 30 || tableBytes !== 17 * 260
+      || tableOffset + tableBytes > location.bytes)
+    throw new Error('Character appearance extension sections are invalid.');
+  const table = Buffer.alloc(tableOffset + tableBytes);
+  await file.read(table, 0, table.length, extensionStart);
+  return parseCharacterAppearanceExtension(table, location.bytes);
 }
 
 function isAppearanceId(value: string): boolean {

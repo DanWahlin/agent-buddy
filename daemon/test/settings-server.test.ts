@@ -394,20 +394,21 @@ test('orientation settings are authenticated, bounded, confirmed, and report una
     assert.equal((await request(1)).status, 409);
   });
 
-  test('Blobby appearance settings are authenticated and validated', async () => {
-    await withServer(async call => {
-      const request = (body: unknown, authenticated = true) =>
-        call('/api/characters/blobby/appearance', {
-          method: 'POST', token: authenticated ? token : false,
-          headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
-        });
-      assert.equal((await request({palette: 'stable', accessory: null}, false)).status, 401);
-      assert.equal((await request({palette: 'blue', accessory: null})).status, 400);
-      const saved = await request({palette: 'insiders', accessory: 'propeller-hat'});
-      assert.equal(saved.status, 200);
-      assert.deepEqual(JSON.parse(saved.body),
-        {palette: 'insiders', accessory: 'propeller-hat'});
-    });
+});
+
+test('Blobby appearance settings are authenticated and validated', async () => {
+  await withServer(async call => {
+    const request = (body: unknown, authenticated = true) =>
+      call('/api/characters/blobby/appearance', {
+        method: 'POST', token: authenticated ? token : false,
+        headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+      });
+    assert.equal((await request({palette: 'stable', accessory: null}, false)).status, 401);
+    assert.equal((await request({palette: 'blue', accessory: null})).status, 400);
+    const saved = await request({palette: 'insiders', accessory: 'propeller-hat'});
+    assert.equal(saved.status, 200);
+    assert.deepEqual(JSON.parse(saved.body),
+      {palette: 'insiders', accessory: 'propeller-hat'});
   });
 });
 

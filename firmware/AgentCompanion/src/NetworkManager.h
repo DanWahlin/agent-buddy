@@ -25,7 +25,7 @@ class NetworkManager {
   struct AppearanceControl {
     uint8_t (*palette)();
     uint8_t (*accessory)();
-    const char* (*configure)(uint8_t palette, uint8_t accessory);
+    const char* (*configure)(unsigned palette, unsigned accessory);
   };
 
   void begin(CommandHandler commandHandler, const CharacterUpload* upload,

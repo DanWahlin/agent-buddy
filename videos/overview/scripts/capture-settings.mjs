@@ -29,11 +29,11 @@ try {
   playwright = require(path.join(execSync("npm root -g").toString().trim(), "playwright"));
 }
 
-const dataDir = process.env.AGENT_COMPANION_DATA_DIR || (process.platform === "darwin"
+const dataDir = process.platform === "darwin"
   ? path.join(os.homedir(), "Library/Application Support/ESP32 Agent Companion")
   : process.platform === "win32"
     ? path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData/Local"), "ESP32 Agent Companion")
-    : path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), ".local/state"), "esp32-agent-companion"));
+    : path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), ".local/state"), "esp32-agent-companion");
 const { url } = JSON.parse(fs.readFileSync(path.join(dataDir, "settings.json"), "utf8"));
 
 const on = { detected: true, installed: true, enabled: true, hookStatus: "installed", activeSessions: 0, driving: false,

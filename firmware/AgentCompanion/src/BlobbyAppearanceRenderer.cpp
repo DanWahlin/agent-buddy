@@ -12,11 +12,8 @@ constexpr uint8_t kRigEye = 2;
 constexpr uint8_t kRigMirrorHead = 4;
 constexpr uint8_t kCoversAntennae = 1;
 constexpr uint8_t kEyeMirrors = 2;
-constexpr uint8_t kAnimatedPropeller = 4;
 constexpr int kScale = 3;
 constexpr int kArtTop = (kCharacterFrameHeight - kFrameHeight) / 2;
-constexpr int kRotorTop = 8;
-constexpr int kRotorHeight = 8;
 
 uint16_t read16(const uint8_t* data, size_t offset) {
   return static_cast<uint16_t>(data[offset] | data[offset + 1] << 8);
@@ -96,9 +93,8 @@ bool BlobbyAppearanceRenderer::loadCells(const CharacterPack& pack, uint8_t acce
 
 void BlobbyAppearanceRenderer::draw(const uint16_t* color, const uint16_t* alpha,
                                      uint16_t* frame, int destinationX, int destinationY,
-                                     bool mirror, bool backgroundOnly, bool skipRotor) {
+                                     bool mirror, bool backgroundOnly) {
   for (int sourceY = 0; sourceY < static_cast<int>(kCellSize); ++sourceY) {
-    if (skipRotor && sourceY >= kRotorTop && sourceY < kRotorTop + kRotorHeight) continue;
     for (int sourceX = 0; sourceX < static_cast<int>(kCellSize); ++sourceX) {
       const size_t source = sourceY * kCellSize + sourceX;
       if (!alpha[source]) continue;
@@ -119,39 +115,8 @@ void BlobbyAppearanceRenderer::draw(const uint16_t* color, const uint16_t* alpha
   }
 }
 
-void BlobbyAppearanceRenderer::drawRotor(const uint16_t* color, const uint16_t* alpha,
-                                          uint16_t* frame, int destinationX,
-                                          int destinationY, unsigned phase, bool mirror) {
-  for (int sourceY = kRotorTop; sourceY < kRotorTop + kRotorHeight; ++sourceY) {
-    for (int sourceX = 0; sourceX < static_cast<int>(kCellSize); ++sourceX) {
-      const size_t source = sourceY * kCellSize + sourceX;
-      if (!alpha[source]) continue;
-      const int centerX = kCellSize / 2;
-      const int centerY = kRotorTop + kRotorHeight / 2;
-      int dx = sourceX - centerX, dy = sourceY - centerY;
-      for (unsigned turn = 0; turn < phase; ++turn) {
-        const int nextX = -dy;
-        dy = dx;
-        dx = nextX;
-      }
-      int x = destinationX + (centerX + dx) * kScale;
-      if (mirror) x = kCharacterFrameWidth - (x + kScale);
-      const int y = kArtTop + destinationY + (centerY + dy) * kScale;
-      for (int blockY = 0; blockY < kScale; ++blockY) {
-        const int targetY = y + blockY;
-        if (targetY < 0 || targetY >= kCharacterFrameHeight) continue;
-        for (int blockX = 0; blockX < kScale; ++blockX) {
-          const int targetX = x + blockX;
-          if (targetX < 0 || targetX >= kCharacterFrameWidth) continue;
-          frame[targetY * kCharacterFrameWidth + targetX] = color[source];
-        }
-      }
-    }
-  }
-}
-
 bool BlobbyAppearanceRenderer::apply(const CharacterPack& pack, const CharacterState& state,
-                                      float effectSeconds, uint16_t* frame) {
+                                      uint16_t* frame) {
   error_ = nullptr;
   if (std::strcmp(pack.header.id, "blobby") != 0 || !pack.appearance.bytes) return true;
   const CharacterAppearance& appearance = characterAppearance();
@@ -210,20 +175,15 @@ bool BlobbyAppearanceRenderer::apply(const CharacterPack& pack, const CharacterS
           frame[y * kCharacterFrameWidth + x] = 0;
     }
     draw(color(0), alpha(0), frame, destinationX, destinationY, mirrorHead,
-         true, false);
-    const bool propeller = accessoryFlags & kAnimatedPropeller;
+         true);
     draw(color(1), alpha(1), frame, destinationX, destinationY, mirrorHead,
-         false, propeller);
-    if (propeller) {
-      const unsigned phase = static_cast<unsigned>(std::floor(effectSeconds * 12.5)) % 4;
-      drawRotor(color(1), alpha(1), frame, destinationX, destinationY, phase, mirrorHead);
-    }
+         false);
   }
   if ((rigFlags & kRigEye) && (read16(record, 56) == 96)) {
     const bool mirrorEye = mirrorFacing && (accessoryFlags & kEyeMirrors);
     const int eyeOffsetX = mirrorFacing && !(accessoryFlags & kEyeMirrors) ? 16 * kScale : 0;
     draw(color(2), alpha(2), frame, static_cast<int>(eyeX) - eyeOffsetX,
-         static_cast<int>(eyeY), mirrorEye, false, false);
+         static_cast<int>(eyeY), mirrorEye, false);
   }
   return true;
 }
@@ -233,16 +193,5 @@ void BlobbyAppearanceRenderer::invalidate() {
   cachedColumn_ = 255;
 }
 
-uint32_t BlobbyAppearanceRenderer::cacheKey(float effectSeconds) const {
-  const CharacterAppearance& appearance = characterAppearance();
-  uint32_t phase = 0;
-  if (appearance.accessory != kNoAccessory && characterPack()
-      && characterPack()->appearance.bytes) {
-    const uint8_t* record = characterPack()->appearance.accessories
-        + appearance.accessory * kAppearanceAccessoryRecordBytes;
-    if (record[58] & kAnimatedPropeller)
-      phase = static_cast<unsigned>(std::floor(effectSeconds * 12.5)) % 4;
-  }
-  return (characterAppearanceVersion() << 2) | phase;
-}
+uint32_t BlobbyAppearanceRenderer::cacheKey() const { return characterAppearanceVersion(); }
 }

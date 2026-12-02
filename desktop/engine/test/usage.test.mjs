@@ -27,10 +27,7 @@ test('usage lines draw at the bottom and clear', { skip: ready ? false : 'needs 
     return engine.HEAPU8.slice(pointer, pointer + width * height * 4);
   };
   const usage = text => {
-    const bytes = new TextEncoder().encode(text);
-    const pointer = engine._malloc(bytes.length + 1);
-    engine.HEAPU8.set(bytes, pointer);
-    engine.HEAPU8[pointer + bytes.length] = 0;
+    const pointer = engine.stringToNewUTF8(text);
     try { return engine._ac_usage(pointer); } finally { engine._free(pointer); }
   };
 

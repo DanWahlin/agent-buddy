@@ -504,7 +504,7 @@ function createAppearanceControls(entry) {
   for (const option of entry.appearance.palettes) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = `palette-${option.id}`;
+    button.className = `secondary palette-${option.id}`;
     button.textContent = option.name;
     button.setAttribute('aria-pressed', String(selected.palette === option.id));
     button.disabled = disabled;
@@ -522,6 +522,7 @@ function createAppearanceControls(entry) {
   for (const option of options) {
     const button = document.createElement('button');
     button.type = 'button';
+    button.className = 'secondary';
     button.title = option.name;
     button.setAttribute('aria-label', option.name);
     button.setAttribute('aria-pressed', String(selected.accessory === option.id));

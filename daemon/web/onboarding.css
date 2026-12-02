@@ -113,6 +113,11 @@ body.setup-active { height: 100dvh; min-height: 0; display: flex; flex-direction
   background: var(--panel-2);
 }
 .ob-appearance-palettes, .ob-appearance-accessories { display: flex; flex-wrap: wrap; gap: .45rem; }
+.ob-appearance-palettes button, .ob-appearance-accessories button {
+  background: var(--panel);
+  border-color: var(--border);
+  color: var(--text);
+}
 .ob-appearance-palettes button { flex: 1; }
 .ob-appearance-accessories button {
   width: 68px;
@@ -127,6 +132,7 @@ body.setup-active { height: 100dvh; min-height: 0; display: flex; flex-direction
 .ob-appearance-palettes button[aria-pressed="true"],
 .ob-appearance-accessories button[aria-pressed="true"] {
   border-color: var(--accent);
+  background: color-mix(in srgb, var(--panel) 68%, var(--accent) 32%);
   box-shadow: 0 0 0 1px var(--accent) inset;
 }
 .character-choice-grid + .guide-state { margin-top: 1.3rem; }

@@ -10,6 +10,8 @@ struct CharacterAppearance {
 
 const CharacterAppearance& characterAppearance();
 uint32_t characterAppearanceVersion();
-bool setCharacterAppearance(uint8_t palette, uint8_t accessory);
+bool parseCharacterAppearancePayload(
+    const char* text, unsigned& palette, unsigned& accessory);
+bool setCharacterAppearance(unsigned palette, unsigned accessory);
 void resetCharacterAppearance();
 }

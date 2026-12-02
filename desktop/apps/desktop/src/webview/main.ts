@@ -26,9 +26,9 @@ declare global {
 
 interface Engine {
   HEAPU8: Uint8Array;
-  _malloc(bytes: number): number;
   _free(pointer: number): void;
   UTF8ToString(pointer: number): string;
+  stringToNewUTF8(text: string): number;
   _ac_reserve(bytes: number): number;
   _ac_load_reserved(seed: number): number;
   _ac_changed(): number;
@@ -138,10 +138,7 @@ function say(text: string): void {
 
 function call(name: keyof Engine, text: string): number {
   const e = engine!;
-  const bytes = new TextEncoder().encode(text);
-  const pointer = e._malloc(bytes.length + 1);
-  e.HEAPU8.set(bytes, pointer);
-  e.HEAPU8[pointer + bytes.length] = 0;
+  const pointer = e.stringToNewUTF8(text);
   try {
     return (e[name] as (pointer: number) => number)(pointer);
   } finally {

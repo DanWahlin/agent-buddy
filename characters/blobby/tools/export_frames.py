@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import math
 import struct
 import sys
+import zlib
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
+import zopfli.zlib
 
 ROOT = Path(__file__).resolve().parents[3]
 CHARACTER = Path(__file__).resolve().parents[1]
@@ -292,9 +293,22 @@ def accessory_thumbnail(body: Image.Image, atlas: Image.Image, covers: bool) -> 
         canvas.alpha_composite(atlas.crop((0, 0, 96, 96)))
     canvas.alpha_composite(atlas.crop((0, 96, 96, 192)))
     canvas.alpha_composite(atlas.crop((0, 192, 96, 288)), (56, 56))
-    output = io.BytesIO()
-    canvas.convert("RGB").save(output, format="PNG", optimize=False)
-    return output.getvalue()
+    rgb = np.asarray(canvas.convert("RGB"))
+    rows = bytearray()
+    for row in rgb:
+        rows.append(0)
+        rows.extend(row.tobytes())
+
+    def chunk(kind, body):
+        return (struct.pack(">I", len(body)) + kind + body
+                + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF))
+
+    compressed = zopfli.zlib.compress(bytes(rows), numiterations=1)
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(
+                ">IIBBBBB", SOURCE_SIZE, SOURCE_SIZE, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", compressed)
+            + chunk(b"IEND", b""))
 
 
 def build_appearance(sheets):

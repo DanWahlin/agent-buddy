@@ -25,4 +25,5 @@ installs need only the standard-library pack builder.
 
 The Stable art is canonical. Insiders is a deterministic palette remap shared
 with the firmware and desktop renderers. Accessories use upstream atlases and
-rig anchors, including antenna occlusion and the animated propeller.
+rig anchors, including antenna occlusion. The propeller stays in its horizontal
+rest pose outside of VS Code's falling state, which Agent Buddy does not model.

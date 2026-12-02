@@ -711,7 +711,7 @@ without reinstalling the character pack. For more characters, see the website's
 pack, then add it in Settings.
 
 <p align="center">
-  <img src="images/settings-characters.png" alt="Characters tab with the five built-in characters. Blobby includes Stable and Insiders palettes and accessory choices." width="720">
+  <img src="images/settings-characters.png" alt="Characters tab with the four built-in characters, Claude, Copilot, Grok, and OpenClaw. Copilot is installed, and the others have an Install button." width="720">
 </p>
 
 - Select **Install** to switch characters. A progress bar tracks the transfer,

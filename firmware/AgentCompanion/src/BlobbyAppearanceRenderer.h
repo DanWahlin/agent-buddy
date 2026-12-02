@@ -14,10 +14,9 @@ class BlobbyAppearanceRenderer {
   BlobbyAppearanceRenderer(uint16_t* scratch, InflateSprite inflate)
       : scratch_(scratch), inflate_(inflate) {}
 
-  bool apply(const CharacterPack& pack, const CharacterState& state,
-             float effectSeconds, uint16_t* frame);
+  bool apply(const CharacterPack& pack, const CharacterState& state, uint16_t* frame);
   void invalidate();
-  uint32_t cacheKey(float effectSeconds) const;
+  uint32_t cacheKey() const;
   const char* error() const { return error_; }
 
  private:
@@ -25,10 +24,7 @@ class BlobbyAppearanceRenderer {
   bool decodeCell(const uint8_t* appearance, const uint8_t* record, unsigned cell,
                   uint16_t* color, uint16_t* alpha);
   void draw(const uint16_t* color, const uint16_t* alpha, uint16_t* frame,
-            int destinationX, int destinationY, bool mirror, bool backgroundOnly,
-            bool skipRotor = false);
-  void drawRotor(const uint16_t* color, const uint16_t* alpha, uint16_t* frame,
-                 int destinationX, int destinationY, unsigned phase, bool mirror);
+            int destinationX, int destinationY, bool mirror, bool backgroundOnly);
   uint16_t* color(unsigned layer) const { return scratch_ + kCellPixels * layer * 2; }
   uint16_t* alpha(unsigned layer) const { return color(layer) + kCellPixels; }
 

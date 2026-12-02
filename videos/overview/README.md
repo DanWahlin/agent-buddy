@@ -62,7 +62,7 @@ the desktop recording. The render loads GSAP from a CDN.
 | 0:15 | States | Working (0:15), Needs attention (0:20), Complete (0:25). Each step shows the agent event first, then the device reacts, with its badge |
 | 0:30 | Agents | "Six agents. One buddy." The six badges around the device |
 | 0:36.5 | Little touches | Tap to say hi, usage at a glance (a magnifier shows AIC, then fades to Tokens), naps when idle |
-| 0:44.5 | Characters | Copilot, Blobby (Insiders with the propeller hat), Claude, Grok, OpenClaw, and "Your own" |
+| 0:44.5 | Characters | Copilot, Claude, Grok, OpenClaw, and "Your own", with "More coming soon" under the title |
 | 0:51.5 | Desktop app | The Desktop Agent Buddy recording: Working, Needs attention, Complete |
 | 0:58 | Settings | "Deploy different characters and change app settings." Characters tab, then the full Agents tab (dark theme), which pans down to show all six agents, on a taller card |
 | 1:05 | Values | "Local. Private. Yours." No cloud, no account, no extra subscription, USB or Wi-Fi, source on GitHub |

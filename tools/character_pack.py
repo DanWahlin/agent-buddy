@@ -41,6 +41,8 @@ Format version 1 (little-endian):
   80  track_steps[16] u8, track_offsets[16] u16
   148 thumbnail_offset u32, thumbnail_bytes u32 (optional PNG between the table
       and the data; zero when absent; the firmware ignores it)
+  192 appearance_magic "ACAP" (optional appearance extension; zero when absent)
+  196 appearance_offset u32, 200 appearance_bytes u32 (relative to data)
 
 Layout 1 tables hold 48-byte frames: base {offset,size}, patch x/y/w/h u16,
 and four blink {offset,size} blocks. Layout 2 tables hold one {offset,size}

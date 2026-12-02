@@ -46,10 +46,7 @@ window.AgentBuddyLive = (() => {
   }
 
   function withString(fn, text) {
-    const bytes = new TextEncoder().encode(text);
-    const at = engine._malloc(bytes.length + 1);
-    engine.HEAPU8.set(bytes, at);
-    engine.HEAPU8[at + bytes.length] = 0;
+    const at = engine.stringToNewUTF8(text);
     try { return fn(at); } finally { engine._free(at); }
   }
 

@@ -541,7 +541,7 @@ and the daemon keeps using the packs that are already built. Two layouts are sup
 - **Base/patch** (Copilot, 9,540,870 bytes; Claude, 1,818,488 bytes; Grok,
   1,500,186 bytes): one base image per reachable pose plus four blink patches
   around the eyes.
-- **Full frame** (Blobby, 75,983 bytes; OpenClaw, 8,357,573 bytes): one complete image per pose and
+- **Full frame** (Blobby, 73,107 bytes; OpenClaw, 8,357,573 bytes): one complete image per pose and
   blink level, with a 12 FPS walk cycle on the Working track.
 
 Blobby appends an optional appearance extension inside the normal v1 data

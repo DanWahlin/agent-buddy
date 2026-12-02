@@ -439,7 +439,7 @@ void loadCharacterAppearance() {
   }
 }
 
-const char* configureCharacterAppearance(uint8_t palette, uint8_t accessory) {
+const char* configureCharacterAppearance(unsigned palette, unsigned accessory) {
   if (palette >= kAppearancePaletteCount
       || (accessory != kNoAccessory && accessory >= kAppearanceAccessoryCount))
     return "Invalid character appearance.";
@@ -452,8 +452,12 @@ const char* configureCharacterAppearance(uint8_t palette, uint8_t accessory) {
     Preferences preferences;
     if (!openPreferences(preferences, "APPEARANCE_ERROR preference open failed\n"))
       return "Could not open appearance preferences.";
-    const bool saved = preferences.putUChar(kAppearancePalettePreference, palette) == sizeof(palette)
-        && preferences.putUChar(kAppearanceAccessoryPreference, accessory) == sizeof(accessory);
+    const auto storedPalette = static_cast<uint8_t>(palette);
+    const auto storedAccessory = static_cast<uint8_t>(accessory);
+    const bool saved = preferences.putUChar(kAppearancePalettePreference, storedPalette)
+            == sizeof(storedPalette)
+        && preferences.putUChar(kAppearanceAccessoryPreference, storedAccessory)
+            == sizeof(storedAccessory);
     preferences.end();
     if (!saved) return "Could not save appearance preferences.";
     if (!setCharacterAppearance(palette, accessory)) return "Invalid character appearance.";
@@ -1177,13 +1181,11 @@ void processCommand(DeviceCommand command, const DeviceCommands& parser, const F
       break;
     case DeviceCommand::SetCharacterAppearance: {
       unsigned palette, accessory;
-      char extra = 0;
-      if (std::sscanf(parser.payload(), "%u,%u%c", &palette, &accessory, &extra) != 2) {
+      if (!parseCharacterAppearancePayload(parser.payload(), palette, accessory)) {
         logMessage("COMMAND_ERROR invalid character appearance\n");
         break;
       }
-      if (const char* error = configureCharacterAppearance(
-              static_cast<uint8_t>(palette), static_cast<uint8_t>(accessory))) {
+      if (const char* error = configureCharacterAppearance(palette, accessory)) {
         logMessage("COMMAND_ERROR %s\n", error);
         break;
       }
