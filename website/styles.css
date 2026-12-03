@@ -465,8 +465,8 @@ button { font: inherit; color: inherit; }
 .pack-card .pack-meta { font-family: var(--mono); font-size: 12px; letter-spacing: 0.04em; }
 .pack-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: auto; padding-top: 8px; }
 .pack-card .pack-firmware { color: var(--attn); }
-/* A pack's characters: three to a row on a wide screen, so nine fill three rows. */
-.pack-grid .pack-card { flex-basis: 300px; }
+/* Three cards to a row on a wide screen. */
+.built-in-grid .pack-card, .pack-grid .pack-card { flex-basis: 300px; }
 /* Two buttons don't fit side by side in these cards, so they stack at full width. */
 .pack-grid .pack-actions { flex-direction: column; align-self: stretch; }
 .pack-grid .pack-actions .btn { justify-content: center; }
