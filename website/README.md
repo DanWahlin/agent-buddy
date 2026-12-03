@@ -164,11 +164,14 @@ ffmpeg -i video-with-music.mp4 -c:v libx264 -preset slow -crf 26 -pix_fmt yuv420
 
 ## Media
 
-The clips and images in `assets/` come from the overview video project
+Most clips and images in `assets/` come from the overview video project
 (`videos/overview`). The device clips are the firmware engine's own frames.
 
 - `assets/media/idle`, `working`, `attention`, `complete`, and `agents` are
   cut from `device-hero.mp4` (0, 8, 13, 18, and 22.6 s).
+- `assets/media/blobby.webp` is Blobby's Stable idle frame from the same engine.
+  Its VS Code source artwork is under the MIT license in
+  `assets/media/blobby-license.txt`.
 - The other clips are the video's `device-*.mp4` and `desktop-app.mp4`, made
   smaller for the web with H.264 (`-crf 19` to `22`) and a WebP poster for each.
 - `assets/badges/packets.json` holds the agent badge glyphs as the engine reads
