@@ -2,6 +2,12 @@
 
 Notable changes to this ESP32 companion.
 
+## [v0.19.0]
+
+### Features and improvements
+
+- Add Blobby character with customizable appearances (#50)
+
 ## [v0.18.1]
 
 ### Features and improvements
