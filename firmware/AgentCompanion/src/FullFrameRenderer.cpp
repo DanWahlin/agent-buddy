@@ -8,6 +8,10 @@
 namespace copilot {
 namespace {
 constexpr size_t kPixels = static_cast<size_t>(kCharacterFrameWidth) * kFrameHeight;
+
+bool sameBlock(const SpriteBlock& a, const SpriteBlock& b) {
+  return a.offset == b.offset && a.size == b.size;
+}
 }
 
 bool FullFrameRenderer::decode(const CharacterPack& pack, unsigned blockIndex, uint16_t* output) {
@@ -54,15 +58,23 @@ bool FullFrameRenderer::render(const CharacterState& state, uint16_t* frame) {
   const unsigned index = walkIndex(header, pose.direction, pose.index, state.effectSeconds);
   const unsigned frameIndex = pose.direction * kSpriteSteps + index;
   const unsigned blockIndex = frameIndex * kSpriteBlinkLevels + pose.blinkLevel;
-  const uint64_t key = (static_cast<uint64_t>(
-      appearance_ ? appearance_->cacheKey() : 0) << 32)
-      | static_cast<uint32_t>(blockIndex * 256 + pose.blinkBlend);
-  if (cacheKey_ == key) {
+  if (blockIndex + (pose.blinkBlend ? 1 : 0) >= header.frameCount) {
+    error_ = "Full-frame sprite block index is invalid.";
+    return false;
+  }
+  CacheKey key;
+  key.block = pack->blocks[blockIndex];
+  if (pose.blinkBlend) key.blendBlock = pack->blocks[blockIndex + 1];
+  key.blinkBlend = pose.blinkBlend;
+  if (appearance_) key.look = appearance_->look(*pack, state);
+  if (cacheValid_ && sameBlock(key.block, cacheKey_.block)
+      && sameBlock(key.blendBlock, cacheKey_.blendBlock)
+      && key.blinkBlend == cacheKey_.blinkBlend && key.look == cacheKey_.look) {
     std::memcpy(frame, cached_,
                 kCharacterFrameWidth * kCharacterFrameHeight * sizeof(uint16_t));
     return true;
   }
-  cacheKey_ = UINT64_MAX;
+  cacheValid_ = false;
   uint16_t* cachedArt = cached_ + top * kCharacterFrameWidth;
   if (!decode(*pack, blockIndex, cachedArt)) return false;
   std::memset(cached_, 0, top * kCharacterFrameWidth * sizeof(uint16_t));
@@ -92,18 +104,19 @@ bool FullFrameRenderer::render(const CharacterState& state, uint16_t* frame) {
       }
     }
   }
-  if (appearance_ && !appearance_->apply(*pack, state, cached_)) {
+  if (appearance_ && !appearance_->apply(*pack, key.look, cached_)) {
     error_ = appearance_->error();
     return false;
   }
   cacheKey_ = key;
+  cacheValid_ = true;
   std::memcpy(frame, cached_,
               kCharacterFrameWidth * kCharacterFrameHeight * sizeof(uint16_t));
   return true;
 }
 
 void FullFrameRenderer::invalidate() {
-  cacheKey_ = UINT64_MAX;
+  cacheValid_ = false;
   if (appearance_) appearance_->invalidate();
 }
 }

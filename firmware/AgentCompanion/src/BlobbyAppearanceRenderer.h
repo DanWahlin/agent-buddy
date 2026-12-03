@@ -5,6 +5,25 @@
 #include <cstdint>
 
 namespace copilot {
+// What Blobby's look draws over one pose: the palette, and where the accessory sits. Poses with
+// equal looks get the same pixels over the same image, so the full-frame cache can share them.
+struct BlobbyLook {
+  uint8_t palette = 0;
+  bool alternateShadow = false;
+  uint8_t accessory = kNoAccessory;
+  uint8_t column = 0;
+  uint8_t rigFlags = 0;
+  bool mirrorFacing = false;
+  uint16_t headX = 0, headY = 0, eyeX = 0, eyeY = 0;
+};
+
+inline bool operator==(const BlobbyLook& a, const BlobbyLook& b) {
+  return a.palette == b.palette && a.alternateShadow == b.alternateShadow
+      && a.accessory == b.accessory && a.column == b.column && a.rigFlags == b.rigFlags
+      && a.mirrorFacing == b.mirrorFacing && a.headX == b.headX && a.headY == b.headY
+      && a.eyeX == b.eyeX && a.eyeY == b.eyeY;
+}
+
 class BlobbyAppearanceRenderer {
  public:
   static constexpr size_t kCellSize = 96;
@@ -14,9 +33,10 @@ class BlobbyAppearanceRenderer {
   BlobbyAppearanceRenderer(uint16_t* scratch, InflateSprite inflate)
       : scratch_(scratch), inflate_(inflate) {}
 
-  bool apply(const CharacterPack& pack, const CharacterState& state, uint16_t* frame);
+  // The current appearance's look for a valid pose; the default look for other characters.
+  BlobbyLook look(const CharacterPack& pack, const CharacterState& state) const;
+  bool apply(const CharacterPack& pack, const BlobbyLook& look, uint16_t* frame);
   void invalidate();
-  uint32_t cacheKey() const;
   const char* error() const { return error_; }
 
  private:

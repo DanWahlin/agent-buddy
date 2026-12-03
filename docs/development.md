@@ -549,6 +549,9 @@ region. Header bytes 192-203 contain `ACAP`, its relative offset, and size;
 the extension carries two palette choices, 17 compressed accessory atlases,
 their thumbnails, and 312 pose-rig records. Existing firmware ignores that tail.
 New firmware/desktop builds validate the complete table before selecting it.
+The full-frame renderer keeps one decoded frame, keyed by the pack data of the
+image and by the look drawn over it, so poses that show the same image (Blobby's
+1,560 poses use 83 distinct blocks) are decoded, recolored, and dressed once.
 
 Either layout can loop the Working track with the header's walk cycle
 (`walkIndex` in `CharacterPack.cpp`); the motion engine's own Working holds then

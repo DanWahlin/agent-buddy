@@ -9,7 +9,6 @@ struct CharacterAppearance {
 };
 
 const CharacterAppearance& characterAppearance();
-uint32_t characterAppearanceVersion();
 bool parseCharacterAppearancePayload(
     const char* text, unsigned& palette, unsigned& accessory);
 bool setCharacterAppearance(unsigned palette, unsigned accessory);

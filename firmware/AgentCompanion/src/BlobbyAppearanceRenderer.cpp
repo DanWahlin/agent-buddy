@@ -30,17 +30,36 @@ uint16_t wireColor(uint8_t red, uint8_t green, uint8_t blue) {
   return static_cast<uint16_t>((rgb >> 8) | (rgb << 8));
 }
 
-struct ColorMap {
-  uint16_t from;
-  uint16_t to;
-};
-
 bool leftFacing(uint8_t direction) {
   return direction == 1 || direction == 5 || direction == 7;
 }
 
 bool blockWithin(uint32_t appearanceBytes, uint32_t offset, uint32_t bytes) {
   return bytes && offset <= appearanceBytes && bytes <= appearanceBytes - offset;
+}
+
+// Insiders turns Stable's three body colours teal. Only the art rows hold pack pixels (the full-frame
+// renderer clears the rows above and below), and most pixels are black, so pairs of black are skipped.
+void recolorInsiders(uint16_t* frame, bool alternateShadow) {
+  const uint16_t from[] = {wireColor(0x23, 0xa8, 0xf2), wireColor(0x00, 0x77, 0xb8),
+                           wireColor(0x00, 0x4e, 0x7c)};
+  const uint16_t to[] = {wireColor(0x24, 0xbf, 0xa5), wireColor(0x00, 0x9a, 0x7c),
+                         alternateShadow ? wireColor(0x00, 0x64, 0x51) : wireColor(0x00, 0x45, 0x38)};
+  constexpr size_t kArtPixels = static_cast<size_t>(kCharacterFrameWidth) * kFrameHeight;
+  static_assert(kArtPixels % 2 == 0 && (kArtTop * kCharacterFrameWidth) % 2 == 0,
+                "The art is read two pixels at a time.");
+  uint16_t* art = frame + kArtTop * kCharacterFrameWidth;
+  for (size_t pixel = 0; pixel < kArtPixels; pixel += 2) {
+    uint32_t pair;
+    std::memcpy(&pair, art + pixel, sizeof(pair));
+    if (!pair) continue;
+    for (size_t at = pixel; at < pixel + 2; ++at) {
+      const uint16_t value = art[at];
+      if (value == from[0]) art[at] = to[0];
+      else if (value == from[1]) art[at] = to[1];
+      else if (value == from[2]) art[at] = to[2];
+    }
+  }
 }
 }
 
@@ -115,61 +134,55 @@ void BlobbyAppearanceRenderer::draw(const uint16_t* color, const uint16_t* alpha
   }
 }
 
-bool BlobbyAppearanceRenderer::apply(const CharacterPack& pack, const CharacterState& state,
+BlobbyLook BlobbyAppearanceRenderer::look(const CharacterPack& pack,
+                                          const CharacterState& state) const {
+  BlobbyLook look;
+  if (std::strcmp(pack.header.id, "blobby") != 0 || !pack.appearance.bytes) return look;
+  const CharacterAppearance& appearance = characterAppearance();
+  look.palette = appearance.palette;
+  look.alternateShadow = appearance.palette == 1 && state.pose.direction == 11;
+  look.accessory = appearance.accessory;
+  if (appearance.accessory == kNoAccessory || state.pose.direction >= kSpriteDirections
+      || state.pose.index >= kSpriteSteps) return look;
+  const size_t rigIndex = state.pose.direction * kSpriteSteps + state.pose.index;
+  const uint8_t* rig = pack.appearance.rig + rigIndex * kAppearanceRigRecordBytes;
+  look.headX = read16(rig, 0);
+  look.headY = read16(rig, 2);
+  look.eyeX = read16(rig, 4);
+  look.eyeY = read16(rig, 6);
+  look.column = rig[8];
+  look.rigFlags = rig[9];
+  if (state.mode == CharacterMode::Sleep) {
+    look.column = 1;
+    look.rigFlags &= static_cast<uint8_t>(~kRigEye);
+  }
+  look.mirrorFacing = leftFacing(state.pose.direction);
+  return look;
+}
+
+bool BlobbyAppearanceRenderer::apply(const CharacterPack& pack, const BlobbyLook& look,
                                       uint16_t* frame) {
   error_ = nullptr;
   if (std::strcmp(pack.header.id, "blobby") != 0 || !pack.appearance.bytes) return true;
-  const CharacterAppearance& appearance = characterAppearance();
-  if (appearance.palette == 1) {
-    const uint16_t shadow = state.pose.direction == 11
-        ? wireColor(0x00, 0x64, 0x51) : wireColor(0x00, 0x45, 0x38);
-    const ColorMap palette[] = {
-        {wireColor(0x23, 0xa8, 0xf2), wireColor(0x24, 0xbf, 0xa5)},
-        {wireColor(0x00, 0x77, 0xb8), wireColor(0x00, 0x9a, 0x7c)},
-        {wireColor(0x00, 0x4e, 0x7c), shadow},
-    };
-    const size_t pixels = kCharacterFrameWidth * kCharacterFrameHeight;
-    for (size_t pixel = 0; pixel < pixels; ++pixel) {
-      for (const ColorMap& color : palette) {
-        if (frame[pixel] == color.from) {
-          frame[pixel] = color.to;
-          break;
-        }
-      }
-    }
-  }
-  if (appearance.accessory == kNoAccessory) return true;
-  if (appearance.accessory >= kAppearanceAccessoryCount || state.pose.direction >= kSpriteDirections
-      || state.pose.index >= kSpriteSteps) {
+  if (look.palette == 1) recolorInsiders(frame, look.alternateShadow);
+  if (look.accessory == kNoAccessory) return true;
+  if (look.accessory >= kAppearanceAccessoryCount) {
     error_ = "Blobby appearance selection is invalid.";
     return false;
   }
-  const size_t rigIndex = state.pose.direction * kSpriteSteps + state.pose.index;
-  const uint8_t* rig = pack.appearance.rig + rigIndex * kAppearanceRigRecordBytes;
-  uint16_t headX = read16(rig, 0);
-  uint16_t headY = read16(rig, 2);
-  uint16_t eyeX = read16(rig, 4);
-  uint16_t eyeY = read16(rig, 6);
-  uint8_t column = rig[8];
-  uint8_t rigFlags = rig[9];
-  if (state.mode == CharacterMode::Sleep) {
-    column = 1;
-    rigFlags &= static_cast<uint8_t>(~kRigEye);
-  }
   const uint8_t* record = pack.appearance.accessories
-      + appearance.accessory * kAppearanceAccessoryRecordBytes;
+      + look.accessory * kAppearanceAccessoryRecordBytes;
   const uint8_t accessoryFlags = record[58];
-  if (!loadCells(pack, appearance.accessory, column)) return false;
+  if (!loadCells(pack, look.accessory, look.column)) return false;
 
-  bool mirrorFacing = leftFacing(state.pose.direction);
-  bool mirrorHead = mirrorFacing != !!(rigFlags & kRigMirrorHead);
-  const int pivotY = column == 3 ? 80 : 40;
-  const int destinationX = static_cast<int>(headX) - 48 * kScale;
-  const int destinationY = static_cast<int>(headY) - pivotY * kScale;
-  if (rigFlags & kRigHead) {
+  const bool mirrorHead = look.mirrorFacing != !!(look.rigFlags & kRigMirrorHead);
+  const int pivotY = look.column == 3 ? 80 : 40;
+  const int destinationX = static_cast<int>(look.headX) - 48 * kScale;
+  const int destinationY = static_cast<int>(look.headY) - pivotY * kScale;
+  if (look.rigFlags & kRigHead) {
     if (accessoryFlags & kCoversAntennae) {
-      const int clearX = static_cast<int>(headX) - 32 * kScale;
-      const int clearY = kArtTop + static_cast<int>(headY) - 48 * kScale;
+      const int clearX = static_cast<int>(look.headX) - 32 * kScale;
+      const int clearY = kArtTop + static_cast<int>(look.headY) - 48 * kScale;
       for (int y = std::max(0, clearY); y < std::min(kCharacterFrameHeight, clearY + 120); ++y)
         for (int x = std::max(0, clearX); x < std::min(kCharacterFrameWidth, clearX + 192); ++x)
           frame[y * kCharacterFrameWidth + x] = 0;
@@ -179,11 +192,11 @@ bool BlobbyAppearanceRenderer::apply(const CharacterPack& pack, const CharacterS
     draw(color(1), alpha(1), frame, destinationX, destinationY, mirrorHead,
          false);
   }
-  if ((rigFlags & kRigEye) && (read16(record, 56) == 96)) {
-    const bool mirrorEye = mirrorFacing && (accessoryFlags & kEyeMirrors);
-    const int eyeOffsetX = mirrorFacing && !(accessoryFlags & kEyeMirrors) ? 16 * kScale : 0;
-    draw(color(2), alpha(2), frame, static_cast<int>(eyeX) - eyeOffsetX,
-         static_cast<int>(eyeY), mirrorEye, false);
+  if ((look.rigFlags & kRigEye) && (read16(record, 56) == 96)) {
+    const bool mirrorEye = look.mirrorFacing && (accessoryFlags & kEyeMirrors);
+    const int eyeOffsetX = look.mirrorFacing && !(accessoryFlags & kEyeMirrors) ? 16 * kScale : 0;
+    draw(color(2), alpha(2), frame, static_cast<int>(look.eyeX) - eyeOffsetX,
+         static_cast<int>(look.eyeY), mirrorEye, false);
   }
   return true;
 }
@@ -192,6 +205,4 @@ void BlobbyAppearanceRenderer::invalidate() {
   cachedAccessory_ = kNoAccessory;
   cachedColumn_ = 255;
 }
-
-uint32_t BlobbyAppearanceRenderer::cacheKey() const { return characterAppearanceVersion(); }
 }
