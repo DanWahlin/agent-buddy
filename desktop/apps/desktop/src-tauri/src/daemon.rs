@@ -64,6 +64,9 @@ pub struct Snapshot {
     pub volume: u8,
     /// Whether a device is connected; without one the desktop picks the character.
     pub connected: bool,
+    /// Numeric Blobby palette/accessory selection for the shared WebAssembly renderer.
+    pub appearance_palette: u8,
+    pub appearance_accessory: u8,
     /// Already filtered by the badge setting and cut to four, as the device gets them.
     pub badges: Vec<(String, String)>,
     pub icons: Vec<(String, String, String)>,
@@ -96,6 +99,10 @@ impl Snapshot {
             "installing": self.installing,
             "lastInstall": self.last_install,
             "connected": self.connected,
+            "characterAppearance": {
+                "palette": self.appearance_palette,
+                "accessory": self.appearance_accessory,
+            },
         })
     }
 }
@@ -258,6 +265,18 @@ pub fn parse(status: &Value) -> Option<Snapshot> {
             .map(PathBuf::from),
         visible: desktop.and_then(|it| it.get("visible")).and_then(Value::as_bool) != Some(false),
         connected: status.get("connected").and_then(Value::as_bool) == Some(true),
+        appearance_palette: desktop
+            .and_then(|it| it.get("appearance"))
+            .and_then(|it| it.get("palette"))
+            .and_then(Value::as_u64)
+            .filter(|value| *value <= 1)
+            .unwrap_or(0) as u8,
+        appearance_accessory: desktop
+            .and_then(|it| it.get("appearance"))
+            .and_then(|it| it.get("accessory"))
+            .and_then(Value::as_u64)
+            .filter(|value| *value <= 16 || *value == 255)
+            .unwrap_or(255) as u8,
         backdrop: desktop
             .and_then(|it| it.get("backdrop"))
             .and_then(Value::as_str)
@@ -468,7 +487,9 @@ mod tests {
                 ],
                 "icons": [{ "id": "copilot", "name": "x", "color": "#8F9BFF", "mask": "AAAA" }, { "id": "broken" }]
             },
-            "desktop": { "visible": false, "backdrop": "device", "size": "large", "sounds": true, "volume": 30, "character": "claude", "pack": "/p/claude.acpk" }
+            "desktop": { "visible": false, "backdrop": "device", "size": "large", "sounds": true, "volume": 30,
+                "character": "claude", "pack": "/p/claude.acpk",
+                "appearance": { "palette": 1, "accessory": 8 } }
         });
         let snapshot = parse(&status).unwrap();
         assert_eq!(snapshot.size, "large");
@@ -476,6 +497,8 @@ mod tests {
         assert_eq!(snapshot.for_page()["sounds"], true);
         assert_eq!(snapshot.volume, 30);
         assert_eq!(snapshot.for_page()["volume"], 30);
+        assert_eq!(snapshot.for_page()["characterAppearance"]["palette"], 1);
+        assert_eq!(snapshot.for_page()["characterAppearance"]["accessory"], 8);
         assert_eq!(snapshot.character.as_deref(), Some("claude"));
         assert_eq!(snapshot.pack, Some(PathBuf::from("/p/claude.acpk")));
         assert!(!snapshot.visible);

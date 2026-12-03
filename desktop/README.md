@@ -108,7 +108,7 @@ npm run bundle -- --target universal-apple-darwin --config src-tauri/tauri.daemo
   window title. The startup dialog uses a separate title, so Hyprland does not
   float or pin Settings or the startup dialog. Equal size bounds retain
   the configured 280 by 280 character size through initial tiling and Hide/Show.
-  The bundled runtime includes only the four characters in
+  The bundled runtime includes only the five characters in
   [`built-in.json`](../characters/built-in.json). Add-on packs are imported
   separately and are not bundled from cached build output.
 - [`onboarding.ts`](../daemon/src/onboarding.ts) saves setup progress in
@@ -326,5 +326,6 @@ Agent Companion firmware.
 The code is under the repository's [MIT License](../LICENSE). The MIT License
 does not cover the characters: `copilot` renders a character of GitHub's,
 `claude` one of Anthropic's, `openclaw` one of the OpenClaw project's and `grok`
-one of xAI's. See
+one of xAI's. `blobby` uses the MIT-licensed VS Code chat-pet artwork from
+Microsoft. See
 [TRADEMARKS.md](../TRADEMARKS.md).

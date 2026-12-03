@@ -1,0 +1,11 @@
+{
+  "id": "blobby",
+  "name": "Blobby",
+  "layout": "full-frame",
+  "frames": "frames.bin",
+  "metadata": "frames.json",
+  "appearance": "appearance.bin",
+  "appearanceMetadata": "appearance.json",
+  "motionSpeed": 1.0,
+  "validator": "tools/validate_blobby.py"
+}

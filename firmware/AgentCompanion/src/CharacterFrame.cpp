@@ -21,7 +21,7 @@ bool CharacterSprite::fullFrame() {
 }
 
 bool CharacterSprite::render(const CharacterState& state, uint16_t* frame) {
-  if (fullFrame()) return fullFrame_->render(state.pose, state.effectSeconds, frame);
+  if (fullFrame()) return fullFrame_->render(state, frame);
   SpritePose pose = state.pose;
   if (const CharacterPack* pack = characterPack())
     pose.index = walkIndex(pack->header, pose.direction, pose.index, state.effectSeconds);

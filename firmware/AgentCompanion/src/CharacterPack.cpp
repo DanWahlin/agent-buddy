@@ -6,6 +6,16 @@ namespace copilot {
 namespace {
 constexpr char kMagic[4] = {'A', 'C', 'P', 'K'};
 constexpr uint16_t kFormatVersion = 1;
+constexpr char kAppearanceMagic[4] = {'A', 'C', 'A', 'P'};
+constexpr char kAppearanceDataMagic[4] = {'B', 'L', 'E', 'X'};
+constexpr uint16_t kAppearanceVersion = 1;
+constexpr uint32_t kAppearanceHeaderBytes = 30;
+constexpr uint32_t kAppearanceRigBytes =
+    kAppearanceRigCount * kAppearanceRigRecordBytes;
+constexpr uint32_t kAppearanceTableBytes =
+    kAppearanceAccessoryCount * kAppearanceAccessoryRecordBytes;
+constexpr uint32_t kAppearanceAccessoryPrefixBytes = 68;
+constexpr uint32_t kAppearanceAccessoryBlocks = 12;
 
 uint16_t read16(const uint8_t* bytes, size_t offset) {
   return static_cast<uint16_t>(bytes[offset] | bytes[offset + 1] << 8);
@@ -40,6 +50,31 @@ bool readText(const uint8_t* source, size_t capacity, char* output, bool identif
 bool within(const SpriteBlock& block, uint32_t dataBytes, bool required) {
   if (required && !block.size) return false;
   return block.offset <= dataBytes && block.size <= dataBytes - block.offset;
+}
+
+bool validByteRange(uint32_t offset, uint32_t bytes, uint32_t available, bool required = true) {
+  if (required && !bytes) return false;
+  return offset <= available && bytes <= available - offset;
+}
+
+bool validAccessoryText(const uint8_t* source, size_t capacity, bool identifier) {
+  size_t length = 0;
+  while (length < capacity && source[length]) ++length;
+  if (!length) return false;
+  for (size_t i = 0; i < capacity; ++i) {
+    if (i >= length) {
+      if (source[i]) return false;
+      continue;
+    }
+    const uint8_t value = source[i];
+    if (identifier) {
+      if (!((value >= 'a' && value <= 'z') || (value >= '0' && value <= '9')
+            || (value == '-' && i > 0))) return false;
+    } else if (value < 32 || value >= 127) {
+      return false;
+    }
+  }
+  return true;
 }
 }
 
@@ -121,6 +156,15 @@ const char* parsePackHeader(const uint8_t* bytes, size_t available, size_t maxBy
     return "Full-frame block table has the wrong size.";
   }
   std::memcpy(header.sha256, bytes + kPackShaOffset, sizeof(header.sha256));
+  if (std::memcmp(bytes + kPackAppearanceOffset, kAppearanceMagic, sizeof(kAppearanceMagic)) == 0) {
+    header.appearanceOffset = read32(bytes, kPackAppearanceOffset + 4);
+    header.appearanceBytes = read32(bytes, kPackAppearanceOffset + 8);
+    if (!header.appearanceBytes || header.appearanceOffset > header.dataBytes
+        || header.appearanceBytes > header.dataBytes - header.appearanceOffset)
+      return "Character pack appearance extension is outside the pack data.";
+  } else if (std::memcmp(bytes + kPackAppearanceOffset, "\0\0\0\0", 4) != 0) {
+    return "Character pack appearance extension header is invalid.";
+  }
   return nullptr;
 }
 
@@ -160,6 +204,56 @@ const char* bindCharacterPack(const uint8_t* bytes, size_t size, size_t maxBytes
       if (!within(pack.blocks[i], header.dataBytes, true))
         return "Character pack frame data is out of bounds.";
     }
+  }
+  if (header.appearanceBytes) {
+    const uint8_t* appearance = pack.data + header.appearanceOffset;
+    if (header.appearanceBytes < kAppearanceHeaderBytes
+        || std::memcmp(appearance, kAppearanceDataMagic, sizeof(kAppearanceDataMagic)) != 0
+        || read16(appearance, 4) != kAppearanceVersion
+        || read16(appearance, 6) != kAppearanceAccessoryCount
+        || read16(appearance, 8) != kAppearancePaletteCount
+        || read32(appearance, 10) != kAppearanceRigCount)
+      return "Character pack appearance extension metadata is invalid.";
+    const uint32_t tableOffset = read32(appearance, 14);
+    const uint32_t tableBytes = read32(appearance, 18);
+    const uint32_t rigOffset = read32(appearance, 22);
+    const uint32_t rigBytes = read32(appearance, 26);
+    if (tableOffset != kAppearanceHeaderBytes || tableBytes != kAppearanceTableBytes
+        || rigOffset != tableOffset + tableBytes || rigBytes != kAppearanceRigBytes
+        || rigOffset > header.appearanceBytes
+        || rigBytes > header.appearanceBytes - rigOffset)
+      return "Character pack appearance extension sections are invalid.";
+    for (unsigned accessory = 0; accessory < kAppearanceAccessoryCount; ++accessory) {
+      const uint8_t* record =
+          appearance + tableOffset + accessory * kAppearanceAccessoryRecordBytes;
+      if (!validAccessoryText(record, 24, true)
+          || !validAccessoryText(record + 24, 32, false)
+          || read16(record, 56) != 96 || (record[58] & ~7) || record[59])
+        return "Character pack appearance accessory metadata is invalid.";
+      const uint32_t thumbnailOffset = read32(record, 60);
+      const uint32_t thumbnailBytes = read32(record, 64);
+      const uint8_t png[] = {0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a};
+      if (!validByteRange(thumbnailOffset, thumbnailBytes, header.appearanceBytes)
+          || thumbnailBytes < sizeof(png)
+          || std::memcmp(appearance + thumbnailOffset, png, sizeof(png)) != 0)
+        return "Character pack appearance thumbnail is invalid.";
+      for (unsigned block = 0; block < kAppearanceAccessoryBlocks; ++block) {
+        const uint32_t field = kAppearanceAccessoryPrefixBytes + block * 16;
+        if (!validByteRange(read32(record, field), read32(record, field + 4),
+                            header.appearanceBytes)
+            || !validByteRange(read32(record, field + 8), read32(record, field + 12),
+                               header.appearanceBytes))
+          return "Character pack appearance accessory block is outside the extension.";
+      }
+    }
+    for (unsigned frame = 0; frame < kAppearanceRigCount; ++frame) {
+      const uint8_t* rig = appearance + rigOffset + frame * kAppearanceRigRecordBytes;
+      if (read16(rig, 0) > kSpriteWidth || read16(rig, 2) > kSpriteHeight
+          || read16(rig, 4) > kSpriteWidth || read16(rig, 6) > kSpriteHeight
+          || rig[8] > 3 || (rig[9] & ~15) || rig[10] || rig[11])
+        return "Character pack appearance rig is invalid.";
+    }
+    pack.appearance = {appearance, appearance + tableOffset, appearance + rigOffset};
   }
   return nullptr;
 }

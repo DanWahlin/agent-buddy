@@ -15,6 +15,7 @@
 #include "../../firmware/AgentCompanion/src/AgentBadges.h"
 #include "../../firmware/AgentCompanion/src/CharacterEffects.h"
 #include "../../firmware/AgentCompanion/src/CharacterFrame.h"
+#include "../../firmware/AgentCompanion/src/CharacterAppearance.h"
 #include "../../firmware/AgentCompanion/src/CharacterMotion.h"
 #include "../../firmware/AgentCompanion/src/FullFrameRenderer.h"
 #include "../../firmware/AgentCompanion/src/SpriteRenderer.h"
@@ -56,6 +57,7 @@ struct Engine {
   std::vector<uint16_t> patch;
   std::vector<uint16_t> fullFrameScratch;
   std::vector<uint16_t> fullFrameCached;
+  std::vector<uint16_t> appearanceScratch;
   std::vector<uint16_t> overlay;
   std::vector<uint16_t> base;
   std::vector<uint8_t> rgba;
@@ -74,6 +76,7 @@ struct Engine {
   AgentBadges badges;
   std::unique_ptr<SpriteRenderer> renderer;
   std::unique_ptr<FullFrameRenderer> fullFrame;
+  std::unique_ptr<BlobbyAppearanceRenderer> appearance;
   std::unique_ptr<CharacterSprite> sprite;
   std::unique_ptr<CharacterEffects> effects;
   std::unique_ptr<CharacterMotion> motion;
@@ -259,6 +262,7 @@ int bind(std::vector<uint32_t>&& words, size_t size, uint32_t seed) {
   next->patch.assign(patchPixels, 0);
   next->fullFrameScratch.assign(kWidth * kFrameHeight, 0);
   next->fullFrameCached.assign(kPixels, 0);
+  next->appearanceScratch.assign(BlobbyAppearanceRenderer::kScratchPixels, 0);
   next->overlay.assign(CharacterEffects::kOverlayScratchPixels, 0);
   next->base.assign(kPixels, 0);
   next->rgba.assign(kPixels * 4, 0);
@@ -271,8 +275,11 @@ int bind(std::vector<uint32_t>&& words, size_t size, uint32_t seed) {
   next->renderer = std::make_unique<SpriteRenderer>(
       next->openPatch[0].data(), next->openPatch[1].data(), next->patch.data(), patchPixels,
       next->frames[0].data(), next->frames[1].data(), inflateSpriteHost, kWidth, kHeight);
+  next->appearance = std::make_unique<BlobbyAppearanceRenderer>(
+      next->appearanceScratch.data(), inflateSpriteHost);
   next->fullFrame = std::make_unique<FullFrameRenderer>(
-      next->fullFrameScratch.data(), next->fullFrameCached.data(), inflateSpriteHost);
+      next->fullFrameScratch.data(), next->fullFrameCached.data(), inflateSpriteHost,
+      next->appearance.get());
   next->sprite = std::make_unique<CharacterSprite>(next->renderer.get(), next->fullFrame.get());
   next->effects = std::make_unique<CharacterEffects>(
       next->frames[0].data(), next->frames[1].data(), &next->badges, next->overlay.data());
@@ -302,6 +309,16 @@ AC_EXPORT int ac_load_reserved(uint32_t seed) {
   const size_t size = stagedBytes;
   stagedBytes = 0;
   return bind(std::move(staged), size, seed);
+}
+
+AC_EXPORT int ac_appearance(int palette, int accessory) {
+  if (palette < 0 || palette > 1 || accessory < 0
+      || (accessory > 16 && accessory != kNoAccessory))
+    return 0;
+  if (!setCharacterAppearance(static_cast<uint8_t>(palette),
+                              static_cast<uint8_t>(accessory)))
+    return 0;
+  return 1;
 }
 
 // A mode change, as the device's command queue applies one. `touch` marks a poke

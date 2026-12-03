@@ -39,6 +39,7 @@ test('web alignment controls initialize once and send confirmed settings', async
   const calls: Array<{path: string; offsetDegrees: number}> = [];
   const context = createContext({
     Onboarding: class { update() {} },
+    CharacterStill: class { render() { return Promise.resolve(null); } },
     Option: class { constructor(readonly text: string, readonly value: string) {} },
     document: {
       getElementById: element, querySelectorAll: () => [], addEventListener() {},
@@ -63,7 +64,7 @@ test('web alignment controls initialize once and send confirmed settings', async
     },
   });
   const text = readFileSync(new URL('../../web/app.js', import.meta.url), 'utf8');
-  runInContext(text.replace(/^import \{Onboarding\} from '\.\/onboarding\.js';\s*/, ''), context);
+  runInContext(text.replace(/^import \{\w+\} from '\.\/[\w-]+\.js';\s*/gm, ''), context);
   assert.equal(runInContext('typeof renderOrientation', context), 'function');
   assert.equal(element('orientation-right').listeners.get('click'), 1);
   runInContext('renderOrientation()', context);
@@ -481,4 +482,149 @@ test('character catalog refreshes coalesce in-flight changes and retain a retry 
   await runInContext('loadCharacters()', context);
   assert.equal(runInContext('charactersRetryAt', context), 0);
   assert.equal(runInContext('characters.length', context), 1);
+});
+
+test('a character with appearance options opens the appearance dialog from its card', async () => {
+  interface FakeElement {
+    tag: string;
+    textContent: string;
+    disabled: boolean;
+    children: FakeElement[];
+    click?: () => unknown;
+  }
+  const makeElement = (tag = 'div') => {
+    const element = {
+      tag, className: '', textContent: '', disabled: false, children: [] as FakeElement[],
+      click: undefined as undefined | (() => unknown),
+      append(...items: FakeElement[]) { element.children.push(...items); },
+      replaceChildren() { element.children = []; },
+      setAttribute() {},
+      addEventListener(_type: string, handler: () => unknown) { element.click = handler; },
+    };
+    return element;
+  };
+  const list = makeElement('ul');
+  const calls: string[] = [];
+  const context = createContext({
+    $: () => list, document: {createElement: makeElement}, closeIcon: '',
+    defaultLook: {palette: 'stable', accessory: null}, appearancePending: false,
+    lookStill: async () => 'data:image/png;base64,', thumbnailUrl: () => '/thumbnail',
+    customizeCharacter: (entry: {id: string}, mode: string) => { calls.push(`${mode} ${entry.id}`); },
+    installCharacter: (entry: {id: string}) => { calls.push(`direct install ${entry.id}`); },
+    updateDesktop: async () => {}, removeCharacter() {},
+  });
+  const source = readFileSync(new URL('../../web/app.js', import.meta.url), 'utf8');
+  const start = source.indexOf('function renderCharacters()');
+  const end = source.indexOf('\n// The palette and accessory buttons of the appearance dialog', start);
+  assert.ok(start >= 0 && end > start);
+  runInContext(source.slice(start, end), context);
+  const button = (id: string) => {
+    const card = list.children[['blobby', 'claude'].indexOf(id)]!;
+    return card.children[1]!.children[1]!.children[0]!;
+  };
+  const render = (status: unknown, installed: string | null) => {
+    context.status = status;
+    context.characters = [
+      {id: 'blobby', name: 'Blobby', builtIn: true, installed: installed === 'blobby', thumbnail: true,
+        appearance: {palettes: [], accessories: []}},
+      {id: 'claude', name: 'Claude', builtIn: true, installed: installed === 'claude', thumbnail: true},
+    ];
+    runInContext('renderCharacters()', context);
+  };
+
+  render({connected: true}, 'claude');
+  assert.equal(button('blobby').textContent, 'Install');
+  button('blobby').click!();
+  button('claude').click!();
+  assert.deepEqual(calls.splice(0), ['install blobby', 'direct install claude']);
+
+  render({connected: true}, 'blobby');
+  assert.equal(button('blobby').textContent, 'Customize');
+  button('blobby').click!();
+  render({connected: false, desktop: {visible: true, character: 'claude'}}, null);
+  assert.equal(button('blobby').textContent, 'Show on desktop');
+  assert.equal(button('blobby').disabled, false);
+  button('blobby').click!();
+  render({connected: false, desktop: {visible: true, character: 'blobby'}}, null);
+  assert.equal(button('blobby').textContent, 'Customize');
+  button('blobby').click!();
+  assert.deepEqual(calls, ['customize blobby', 'desktop blobby', 'customize blobby']);
+
+  render({connected: true, installing: {name: 'Claude'}}, 'blobby');
+  assert.equal(button('blobby').disabled, true);
+});
+
+test('the appearance dialog saves the chosen look before it installs or shows the character', async () => {
+  const calls: string[] = [];
+  const context = createContext({
+    defaultLook: {palette: 'stable', accessory: null},
+    chooseAppearance: async () => null,
+    async api(path: string, options: {method: string; body?: string}) {
+      calls.push(`${options.method} ${path}${options.body ? ` ${options.body}` : ''}`);
+      if (path.endsWith('/appearance') && context.failAppearance) throw new Error('Device busy.');
+      return options.body ? JSON.parse(options.body) : {ok: true};
+    },
+    async updateDesktop(change: {character: string}) { calls.push(`desktop ${change.character}`); },
+    toast(message: string, kind: string) { calls.push(`${kind}: ${message}`); },
+    renderCharacters() {},
+    failAppearance: false,
+  });
+  const source = readFileSync(new URL('../../web/app.js', import.meta.url), 'utf8');
+  const start = source.indexOf('async function customizeCharacter(');
+  const end = source.indexOf('\nfunction showOrientationOffset()', start);
+  assert.ok(start >= 0 && end > start);
+  runInContext('let appearancePending = false;', context);
+  runInContext(source.slice(start, end), context);
+  const blobby = {id: 'blobby', name: 'Blobby'};
+  const crown = {palette: 'insiders', accessory: 'crown'};
+  const run = async (mode: string, choice: unknown) => {
+    context.status = {characterAppearance: {palette: 'stable', accessory: null}};
+    context.chooseAppearance = async () => choice;
+    await runInContext(`customizeCharacter(${JSON.stringify(blobby)}, ${JSON.stringify(mode)})`, context);
+    return calls.splice(0);
+  };
+  const appearance = 'POST /api/characters/blobby/appearance {"palette":"insiders","accessory":"crown"}';
+  const install = 'POST /api/characters/blobby/install';
+
+  assert.deepEqual(await run('install', null), []);
+  assert.deepEqual(await run('install', {action: 'ok', look: crown}), [appearance, install]);
+  assert.equal(context.status.characterAppearance.accessory, 'crown');
+  assert.deepEqual(await run('install', {action: 'ok', look: {palette: 'stable', accessory: null}}), [install]);
+  assert.deepEqual(await run('desktop', {action: 'ok', look: crown}), [appearance, 'desktop blobby']);
+  assert.deepEqual(await run('customize', {action: 'ok', look: crown}), [appearance, 'success: Blobby appearance updated.']);
+  assert.deepEqual(await run('customize', {action: 'ok', look: {palette: 'stable', accessory: null}}), []);
+  assert.deepEqual(await run('customize', {action: 'reinstall', look: crown}), [appearance, install]);
+  context.failAppearance = true;
+  assert.deepEqual(await run('install', {action: 'ok', look: crown}), [appearance, 'error: Device busy.']);
+  assert.equal(runInContext('appearancePending', context), false);
+});
+
+test('character stills are framed like pack thumbnails', async () => {
+  const {stillPixels} = await import(new URL('../../web/character-preview.js', import.meta.url).href) as {
+    stillPixels: (rgba: Uint8Array, width: number, height: number, scale?: number) =>
+      {pixels: Uint8ClampedArray; width: number; height: number};
+  };
+  const width = 412, height = 466;
+  const frame = new Uint8Array(width * height * 4);
+  const paint = (x: number, y: number, rgba: number[]) => frame.set(rgba, (y * width + x) * 4);
+  for (let y = 30; y < 34; y++) for (let x = 10; x < 14; x++) paint(x, y, [200, 100, 50, 255]);
+  paint(0, 0, [255, 255, 255, 0]);
+  const pixel = (still: {pixels: Uint8ClampedArray; width: number}, x: number, y: number) =>
+    [...still.pixels.subarray((y * still.width + x) * 4, (y * still.width + x) * 4 + 4)];
+
+  // The 4x4 block moves to the middle of the 412x352 art area (204, 174), then the area is halved.
+  const thumbnail = stillPixels(frame, width, height);
+  assert.deepEqual([thumbnail.width, thumbnail.height], [206, 176]);
+  assert.deepEqual(pixel(thumbnail, 102, 87), [200, 100, 50, 255]);
+  assert.deepEqual(pixel(thumbnail, 103, 88), [200, 100, 50, 255]);
+  assert.deepEqual(pixel(thumbnail, 101, 87), [0, 0, 0, 255]);
+  assert.deepEqual(pixel(thumbnail, 0, 0), [0, 0, 0, 255]);
+  const full = stillPixels(frame, width, height, 1);
+  assert.deepEqual([full.width, full.height], [412, 352]);
+  assert.deepEqual(pixel(full, 204, 174), [200, 100, 50, 255]);
+  assert.deepEqual(pixel(full, 203, 174), [0, 0, 0, 255]);
+
+  // A block that starts on an odd row is averaged with the black row next to it.
+  paint(10, 34, [200, 100, 50, 255]);
+  assert.deepEqual(pixel(stillPixels(frame, width, height), 102, 86), [100, 50, 25, 255]);
 });

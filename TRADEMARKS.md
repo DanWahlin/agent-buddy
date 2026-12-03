@@ -34,7 +34,8 @@ To ask for permission, open an issue on
 
 ## Third-party characters and marks
 
-These are not part of the MIT License. They belong to their owners:
+Most character art and marks are not part of the MIT License. They belong to
+their owners; Blobby's separately licensed exception is called out below:
 
 - **Character artwork.** The `copilot` character is GitHub's, `claude` is
   Anthropic's, and `openclaw` is the OpenClaw project's. The `grok` character
@@ -42,7 +43,11 @@ These are not part of the MIT License. They belong to their owners:
   their source art in `characters/`, the character packs made from it, and the
   renders, previews, videos, and images that show them. See
   [Artwork](docs/development.md#artwork) for the Copilot source and GitHub's
-  brand guidance.
+  brand guidance. Blobby's source pixels and accessories come from the
+  Microsoft VS Code repository at a pinned commit under that project's MIT
+  License; its source notice is kept in `characters/blobby/source/license/`.
+  Visual Studio Code, VS Code, Blobby, and related marks belong to Microsoft.
+  Their use here does not imply Microsoft's endorsement.
 - **Agent names and marks.** GitHub Copilot, Claude Code, Codex CLI, Grok
   Build, Hermes Agent, and OpenClaw are trademarks of their owners. The agent
   badges refer to these agents. They do not mean that the owners endorse this

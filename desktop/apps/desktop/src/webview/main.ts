@@ -40,6 +40,7 @@ interface Engine {
   _ac_display(): number;
   _ac_frame_x(): number;
   _ac_mode(mode: number, touch: number): number;
+  _ac_appearance(palette: number, accessory: number): number;
   _ac_badge_icon(packet: number): number;
   _ac_badge_active(packet: number): number;
   _ac_usage(packet: number): number;
@@ -57,6 +58,7 @@ interface DaemonSnapshot {
   icons: Array<{ id: string; color: string; mask: string }>;
   /** "AIC: 902", "Tokens: 1.2M"; an older app or daemon may send none. */
   usage?: string[];
+  characterAppearance?: {palette: number; accessory: number};
   /** Whether to play the device's sound cues; off when missing. */
   sounds?: boolean;
   /** How loud the cues play, 0 to 100; 30 when missing. */
@@ -114,6 +116,7 @@ let wantedMode = 0;
 let iconsKey = '';
 let activeKey = '';
 let usageKey: string | null = null;
+let appearanceKey = '';
 let loaded = false;
 // Sounds, as the daemon has them, and a click's change until the daemon agrees.
 let soundsSetting = false;
@@ -160,11 +163,13 @@ async function loadPack(url: string): Promise<void> {
   iconsKey = '';
   activeKey = '';
   usageKey = null;
+  appearanceKey = '';
   shownMode = -1;
   loaded = true;
   if (wantedMode !== 0) e._ac_mode(wantedMode, 0);
   applyBadges(pendingDaemon);
   applyUsage(pendingDaemon);
+  applyAppearance(pendingDaemon);
   message.classList.remove('visible');
   device.classList.remove('hidden');
   dirty = true;
@@ -179,6 +184,17 @@ function applyUsage(daemon: DaemonSnapshot | null): void {
   if (packet === usageKey) return;
   call('_ac_usage', packet);
   usageKey = packet;
+  dirty = true;
+}
+
+function applyAppearance(daemon: DaemonSnapshot | null): void {
+  if (!engine || !loaded || !daemon?.characterAppearance) return;
+  const {palette, accessory} = daemon.characterAppearance;
+  const key = `${palette}:${accessory}`;
+  if (key === appearanceKey) return;
+  if (!engine._ac_appearance(palette, accessory))
+    throw new Error('The Blobby appearance could not be applied.');
+  appearanceKey = key;
   dirty = true;
 }
 
@@ -221,6 +237,7 @@ function receive(incoming: HostMessage): void {
       }
       applyBadges(incoming.daemon);
       applyUsage(incoming.daemon);
+      applyAppearance(incoming.daemon);
       followInstall(incoming.daemon);
       followSounds(incoming.daemon);
       break;

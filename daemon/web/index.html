@@ -89,6 +89,7 @@
       <h2 tabindex="-1">Choose your buddy.</h2>
       <p class="onboard-lede">Every character works with every supported agent.</p>
       <div id="ob-characters" class="character-choice-grid" aria-label="Characters"></div>
+      <div id="ob-blobby-appearance" class="ob-blobby-appearance" hidden></div>
       <p id="ob-character-result" class="guide-state waiting" role="status" hidden></p>
       <div class="choice-help"><button type="button" class="secondary" data-action="refresh-characters">Refresh characters</button></div>
       <p class="hint centered">We will install your choice after the device firmware is ready.</p>
@@ -571,6 +572,24 @@
       <div class="confirm-actions">
         <button type="submit" value="cancel" class="secondary" id="confirm-cancel" autofocus>Cancel</button>
         <button type="submit" value="ok" id="confirm-ok" class="danger">Remove</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="appearance" class="confirm appearance-dialog" aria-labelledby="appearance-title" aria-describedby="appearance-hint">
+    <form method="dialog">
+      <div class="appearance-art"><img id="appearance-image" alt="" hidden></div>
+      <div class="appearance-body">
+        <div>
+          <p class="confirm-context">Character</p>
+          <h2 id="appearance-title"></h2>
+          <p id="appearance-hint" class="appearance-hint"></p>
+        </div>
+        <div id="appearance-options" class="character-appearance"></div>
+        <div class="confirm-actions">
+          <button type="submit" value="reinstall" class="secondary appearance-reinstall" id="appearance-reinstall" hidden>Reinstall</button>
+          <button type="submit" value="cancel" class="secondary">Cancel</button>
+          <button type="submit" value="ok" id="appearance-ok">Install</button>
+        </div>
       </div>
     </form>
   </dialog>

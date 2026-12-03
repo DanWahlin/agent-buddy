@@ -3,7 +3,9 @@
   const names = ['Idle', 'Surprise', 'Working', 'Complete', 'Needs attention', 'Sleeping'];
   const characterStorageKey = 'agent-companion.character-lab.character';
   const characterCookie = 'agent_companion_character';
-  const characterLabels = {copilot: 'Copilot', openclaw: 'OpenClaw', claude: 'Claude', grok: 'Grok'};
+  const characterLabels = {
+    copilot: 'Copilot', openclaw: 'OpenClaw', claude: 'Claude', grok: 'Grok', blobby: 'Blobby',
+  };
   const knownCharacter = value => Object.hasOwn(characterLabels, value);
   const session = crypto.randomUUID();
   const canvas = document.getElementById('screen');
@@ -77,6 +79,7 @@
   document.querySelectorAll('input[name="character"]').forEach(input => {
     input.addEventListener('change', event => {
       character = event.target.value;
+      document.getElementById('blobby-appearance').hidden = character !== 'blobby';
       saveCharacter(character);
       dirty = true;
       due = performance.now();
@@ -107,7 +110,11 @@
     const delta = ready && playing ? Math.min((now - last) / 1000, 1 / 30) * speed : 0;
     last = now;
     try {
-      const payload = {session, delta, playing, character};
+      const payload = {
+        session, delta, playing, character,
+        palette: Number(document.getElementById('blobby-palette').value),
+        accessory: Number(document.getElementById('blobby-accessory').value),
+      };
       if (mode !== null) payload.mode = mode;
       if (direction !== null) payload.direction = direction;
       const response = await fetch('/api/character/frame', {
@@ -146,6 +153,8 @@
         ? 'All 13 Claude tracks are rendered offline from a box model of the pixel art.'
         : character === 'grok'
         ? 'All 13 Grok tracks are rendered offline from a sphere with pill-eye decals.'
+        : character === 'blobby'
+        ? 'All 13 Blobby tracks use VS Code pixel art with two palettes and 17 accessories.'
         : Number(value('availableDirections')) >= 13
         ? 'All 13 native Copilot tracks are available, including both attention tilts. Original artwork is retained.'
         : 'Expression artwork is incomplete. Re-export all 13 tracks before requesting expression modes.';
@@ -197,6 +206,11 @@
     last = performance.now();
     dirty = true;
   });
+  for (const id of ['blobby-palette', 'blobby-accessory']) {
+    document.getElementById(id).addEventListener('change', () => {
+      dirty = true; due = performance.now();
+    });
+  }
   const initialMode = new URLSearchParams(location.search).get('mode');
   const initialCharacter = new URLSearchParams(location.search).get('character');
   const preferredCharacter = initialCharacter ?? savedCharacter();

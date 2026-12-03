@@ -129,6 +129,8 @@ class NativeCharacterRenderer(NativeRenderer):
         playing = payload.get("playing", True)
         character = payload.get("character", "copilot")
         direction = payload.get("direction", -1)
+        palette = payload.get("palette", 0)
+        accessory = payload.get("accessory", 255)
         if type(delta) not in (int, float) or not math.isfinite(delta) or not 0 <= delta <= 86400:
             raise ValueError("delta must be a finite number between zero and 86400.")
         if type(mode) is not int or not -1 <= mode <= 5:
@@ -139,13 +141,18 @@ class NativeCharacterRenderer(NativeRenderer):
             raise ValueError("Character is not available.")
         if type(direction) is not int or not -1 <= direction <= 7:
             raise ValueError("Direction must be -1 (automatic) or 0..7.")
+        if type(palette) is not int or palette not in (0, 1):
+            raise ValueError("Palette must be 0 (Stable) or 1 (Insiders).")
+        if type(accessory) is not int or accessory not in (*range(17), 255):
+            raise ValueError("Accessory is invalid.")
         if not self.lock.acquire(blocking=False):
             raise RuntimeError("A frame is already in flight for this character session.")
         try:
             if self.process.poll() is not None:
                 raise RuntimeError("Character renderer is no longer running.")
             self.process.stdin.write(
-                f"{delta:.12f} {mode} {int(playing)} {character} {direction}\n".encode("ascii"))
+                f"{delta:.12f} {mode} {int(playing)} {character} {direction} {palette} {accessory}\n"
+                .encode("ascii"))
             deadline = time.monotonic() + 5
             header = bytearray()
             while not header.endswith(b"\n") and len(header) < 1024:

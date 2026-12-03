@@ -41,6 +41,8 @@ Format version 1 (little-endian):
   80  track_steps[16] u8, track_offsets[16] u16
   148 thumbnail_offset u32, thumbnail_bytes u32 (optional PNG between the table
       and the data; zero when absent; the firmware ignores it)
+  192 appearance_magic "ACAP" (optional appearance extension; zero when absent)
+  196 appearance_offset u32, 200 appearance_bytes u32 (relative to data)
 
 Layout 1 tables hold 48-byte frames: base {offset,size}, patch x/y/w/h u16,
 and four blink {offset,size} blocks. Layout 2 tables hold one {offset,size}
@@ -72,11 +74,19 @@ MAGIC = b"ACPK"
 FORMAT_VERSION = 1
 HEADER_BYTES = 256
 SHA_OFFSET = 160
+APPEARANCE_MAGIC = b"ACAP"
+APPEARANCE_DATA_MAGIC = b"BLEX"
+APPEARANCE_HEADER_OFFSET = 192
+APPEARANCE_HEADER = struct.Struct("<4sHHHIIIII")
+ACCESSORY_RECORD_BYTES = 260
+ACCESSORY_BLOCKS = 12
+RIG_RECORD_BYTES = 12
 LAYOUT_BASE_PATCH = 1
 LAYOUT_FULL_FRAME = 2
 LAYOUTS = {"base-patch": LAYOUT_BASE_PATCH, "full-frame": LAYOUT_FULL_FRAME}
 WIDTH, HEIGHT = 412, 352
 DIRECTIONS, STEPS, BLINK_LEVELS = 13, 24, 5
+RIG_RECORDS = DIRECTIONS * STEPS
 MODEL_TRACK_STEPS = [24, 24, 12, 12] + [24] * 9
 NO_WALK = 255
 HEADER = struct.Struct("<4sHHIBBBB16s24sHHHHHHIHBBHBB16B16HIIIIIII")
@@ -85,6 +95,7 @@ MAX_THUMBNAIL_BYTES = 256 * 1024
 PATCH_FRAME = struct.Struct("<IIHHHHIIIIIIII")
 BLOCK = struct.Struct("<II")
 ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,15}")
+APPEARANCE_ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,23}")
 
 
 class PackError(ValueError):
@@ -100,7 +111,8 @@ def track_offsets(steps):
 
 
 def encode(pack_id, display_name, layout, table, data, *, base=(0, 0, 0, 0),
-           max_patch_pixels=0, motion_speed=1.0, walk=None, track_steps=None, thumbnail=b""):
+           max_patch_pixels=0, motion_speed=1.0, walk=None, track_steps=None, thumbnail=b"",
+           appearance=b""):
     if not ID_PATTERN.fullmatch(pack_id):
         raise PackError("Pack id must be 1-16 lowercase letters, digits, or hyphens.")
     name = display_name.encode("ascii", "replace")
@@ -116,7 +128,8 @@ def encode(pack_id, display_name, layout, table, data, *, base=(0, 0, 0, 0),
     thumbnail_offset = table_offset + len(table) if thumbnail else 0
     data_offset = table_offset + len(table) + len(thumbnail)
     data_offset += -data_offset % 4
-    total = data_offset + len(data)
+    all_data = data + appearance
+    total = data_offset + len(all_data)
     frame_count = len(table) // (PATCH_FRAME.size if layout == LAYOUT_BASE_PATCH else BLOCK.size)
     header = HEADER.pack(
         MAGIC, FORMAT_VERSION, HEADER_BYTES, total, layout, DIRECTIONS, STEPS, BLINK_LEVELS,
@@ -124,13 +137,18 @@ def encode(pack_id, display_name, layout, table, data, *, base=(0, 0, 0, 0),
         round(motion_speed * 1000), walk_direction, walk_frames, round(walk_fps * 100),
         walk_first, 0, *(steps + [0] * (16 - len(steps))),
         *(track_offsets(steps) + [0] * (16 - len(steps))),
-        frame_count, table_offset, len(table), data_offset, len(data),
+        frame_count, table_offset, len(table), data_offset, len(all_data),
         thumbnail_offset, len(thumbnail))
     pack = bytearray(header.ljust(HEADER_BYTES, b"\0"))
+    if appearance:
+        if len(appearance) < APPEARANCE_HEADER.size:
+            raise PackError("Character appearance extension is incomplete.")
+        struct.pack_into("<4sII", pack, APPEARANCE_HEADER_OFFSET,
+                         APPEARANCE_MAGIC, len(data), len(appearance))
     pack += table
     pack += thumbnail
     pack += b"\0" * (data_offset - len(pack))
-    pack += data
+    pack += all_data
     pack[SHA_OFFSET:SHA_OFFSET + 32] = hashlib.sha256(pack).digest()
     return bytes(pack)
 
@@ -139,6 +157,67 @@ def digest(pack):
     hashed = bytearray(pack)
     hashed[SHA_OFFSET:SHA_OFFSET + 32] = b"\0" * 32
     return hashlib.sha256(hashed).digest()
+
+
+def decode_appearance(pack, data_offset, data_bytes):
+    marker = pack[APPEARANCE_HEADER_OFFSET:APPEARANCE_HEADER_OFFSET + 4]
+    if marker == b"\0\0\0\0":
+        if any(pack[APPEARANCE_HEADER_OFFSET:HEADER_BYTES]):
+            raise PackError("Character appearance extension header is invalid.")
+        return None
+    if marker != APPEARANCE_MAGIC:
+        raise PackError("Character appearance extension header is invalid.")
+    relative_offset, extension_bytes = struct.unpack_from("<II", pack, APPEARANCE_HEADER_OFFSET + 4)
+    if (not extension_bytes or relative_offset > data_bytes
+            or extension_bytes > data_bytes - relative_offset):
+        raise PackError("Character appearance extension is outside the pack data.")
+    extension = pack[data_offset + relative_offset:data_offset + relative_offset + extension_bytes]
+    if len(extension) < APPEARANCE_HEADER.size:
+        raise PackError("Character appearance extension is incomplete.")
+    (magic, version, accessory_count, palette_count, rig_count,
+     table_offset, table_bytes, rig_offset, rig_bytes) = APPEARANCE_HEADER.unpack_from(extension)
+    if (magic != APPEARANCE_DATA_MAGIC or version != 1 or palette_count != 2
+            or accessory_count != 17 or rig_count != RIG_RECORDS):
+        raise PackError("Character appearance extension metadata is invalid.")
+    expected_table_bytes = accessory_count * ACCESSORY_RECORD_BYTES
+    expected_rig_bytes = rig_count * RIG_RECORD_BYTES
+    if (table_offset != APPEARANCE_HEADER.size or table_bytes != expected_table_bytes
+            or rig_offset != table_offset + table_bytes or rig_bytes != expected_rig_bytes
+            or rig_offset + rig_bytes > len(extension)):
+        raise PackError("Character appearance extension sections are misaligned or overlap.")
+    table = extension[table_offset:table_offset + table_bytes]
+    text = lambda raw: raw.split(b"\0", 1)[0].decode("ascii", "strict")
+    ids = set()
+    accessories = []
+    for index in range(accessory_count):
+        record = table[index * ACCESSORY_RECORD_BYTES:(index + 1) * ACCESSORY_RECORD_BYTES]
+        raw_id, raw_name, cell_size, flags, reserved = struct.unpack_from("<24s32sHBB", record)
+        accessory_id, name = text(raw_id), text(raw_name)
+        if (not accessory_id or not name or not APPEARANCE_ID_PATTERN.fullmatch(accessory_id)
+                or accessory_id in ids or cell_size != 96 or reserved or flags & ~7):
+            raise PackError("Character appearance accessory metadata is invalid.")
+        ids.add(accessory_id)
+        thumbnail_offset, thumbnail_bytes = struct.unpack_from("<II", record, 60)
+        if (not thumbnail_bytes or thumbnail_offset + thumbnail_bytes > len(extension)
+                or extension[thumbnail_offset:thumbnail_offset + len(PNG_SIGNATURE)] != PNG_SIGNATURE):
+            raise PackError("Character appearance thumbnail is invalid.")
+        for block in range(ACCESSORY_BLOCKS):
+            fields = struct.unpack_from("<IIII", record, 68 + block * 16)
+            for offset, size in ((fields[0], fields[1]), (fields[2], fields[3])):
+                if not size or offset > len(extension) or size > len(extension) - offset:
+                    raise PackError("Character appearance accessory block is outside the extension.")
+        accessories.append({"id": accessory_id, "name": name, "flags": flags,
+                            "thumbnail": {"offset": thumbnail_offset, "bytes": thumbnail_bytes}})
+    return {
+        "offset": relative_offset,
+        "bytes": extension_bytes,
+        "palettes": palette_names(),
+        "accessories": accessories,
+    }
+
+
+def palette_names():
+    return [{"id": "stable", "name": "Stable"}, {"id": "insiders", "name": "Insiders"}]
 
 
 def decode(pack, max_bytes=None):
@@ -216,9 +295,10 @@ def decode(pack, max_bytes=None):
         raise PackError("Character pack layout is unsupported by this firmware.")
     if digest(pack) != pack[SHA_OFFSET:SHA_OFFSET + 32]:
         raise PackError("Character pack SHA-256 does not match its contents.")
+    appearance = decode_appearance(pack, data_offset, data_bytes)
     return dict(id=pack_id, name=name, layout=layout, total_bytes=total,
                 frame_count=frame_count, data_bytes=data_bytes, thumbnail_bytes=thumbnail_bytes,
-                sha256=pack[SHA_OFFSET:SHA_OFFSET + 32].hex())
+                sha256=pack[SHA_OFFSET:SHA_OFFSET + 32].hex(), appearance=appearance)
 
 
 def read_assets_partition(root=ROOT):
@@ -386,6 +466,16 @@ def build_character(root, character_dir):
     table = pack_table(layout, metadata)
     options = {"motion_speed": float(manifest.get("motionSpeed", 1.0)),
                "walk": normalize_walk(manifest.get("walk"))}
+    if manifest.get("appearance"):
+        appearance = checked_relative(character_dir, manifest["appearance"], "appearance").read_bytes()
+        options["appearance"] = appearance
+        appearance_metadata = manifest.get("appearanceMetadata")
+        if appearance_metadata:
+            appearance_document = load_json(checked_relative(
+                character_dir, appearance_metadata, "appearanceMetadata"))
+            if (appearance_document.get("bytes") != len(appearance)
+                    or appearance_document.get("sha256") != hashlib.sha256(appearance).hexdigest()):
+                raise PackError(f"{character_dir.name} appearance metadata does not match its data.")
     if layout == LAYOUT_BASE_PATCH:
         options.update(base=tuple(metadata["baseBounds"]),
                        max_patch_pixels=int(metadata["maxPatchPixels"]),

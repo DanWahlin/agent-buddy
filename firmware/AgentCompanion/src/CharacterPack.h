@@ -7,7 +7,14 @@ namespace copilot {
 // Binary layout is documented in tools/character_pack.py.
 constexpr size_t kPackHeaderBytes = 256;
 constexpr size_t kPackShaOffset = 160;
+constexpr size_t kPackAppearanceOffset = 192;
 constexpr uint8_t kNoWalkDirection = 255;
+constexpr uint8_t kNoAccessory = 255;
+constexpr uint8_t kAppearanceAccessoryCount = 17;
+constexpr uint8_t kAppearancePaletteCount = 2;
+constexpr uint16_t kAppearanceRigCount = kSpriteDirections * kSpriteSteps;
+constexpr size_t kAppearanceAccessoryRecordBytes = 260;
+constexpr size_t kAppearanceRigRecordBytes = 12;
 
 enum class PackLayout : uint8_t { BasePatch = 1, FullFrame = 2 };
 
@@ -35,7 +42,14 @@ struct PackHeader {
   float motionSpeed;
   uint8_t walkDirection, walkFrames, walkFirst;
   float walkFps;
+  uint32_t appearanceOffset, appearanceBytes;
   uint8_t sha256[32];
+};
+
+struct PackAppearance {
+  const uint8_t* bytes = nullptr;
+  const uint8_t* accessories = nullptr;
+  const uint8_t* rig = nullptr;
 };
 
 struct CharacterPack {
@@ -43,6 +57,7 @@ struct CharacterPack {
   const SpriteFrame* frames;  // PackLayout::BasePatch
   const SpriteBlock* blocks;  // PackLayout::FullFrame
   const uint8_t* data;
+  PackAppearance appearance;
 };
 
 // Validates the header against this firmware's animation model.

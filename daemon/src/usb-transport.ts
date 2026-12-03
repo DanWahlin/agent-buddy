@@ -25,10 +25,14 @@ import {
   wifiProvisioningPacket,
   type WifiConfig,
 } from './wifi-config.js';
+import {
+  characterAppearancePacket, characterAppearanceProtocol, parseCharacterAppearanceLine,
+  type DeviceCharacterAppearance,
+} from './character-appearance.js';
 
 const networkRefreshMs = 5000;
 // The newest firmware protocol this daemon knows; see kDeviceProtocol in DeviceCommands.h.
-const maxProtocol = 12;
+const maxProtocol = 13;
 // Requests in a row without an answer before the port counts as dead. A device that restarts
 // can leave the old port open but silent; closing it lets discovery or Wi-Fi take over.
 const deadLinkTimeouts = 3;
@@ -91,6 +95,7 @@ export class UsbTransport {
   #variant: string | null = null;
   #network: DeviceNetwork | null = null;
   #orientation: DeviceOrientation | null = null;
+  #appearance: DeviceCharacterAppearance | null = null;
   // The ESP32 port the last scan chose (the connected device's port once it answers), and how many
   // handshakes in a row it failed.
   #seen: UsbPort | null = null;
@@ -195,6 +200,10 @@ export class UsbTransport {
 
   get orientation(): DeviceOrientation | null {
     return this.connected ? this.#orientation : null;
+  }
+
+  get appearance(): DeviceCharacterAppearance | null {
+    return this.connected ? this.#appearance : null;
   }
 
   get connected(): boolean {
@@ -559,6 +568,7 @@ export class UsbTransport {
       const info = await this.#request('i', line => line.startsWith('INFO protocol='));
       this.#applyInfo(info);
       await this.#readOrientation();
+      await this.#readAppearance();
       this.#iconSignature = '';
       this.#activeSignature = '';
       this.#usageSignature = null;
@@ -644,6 +654,26 @@ export class UsbTransport {
     return operation;
   }
 
+  async setCharacterAppearance(value: DeviceCharacterAppearance): Promise<DeviceCharacterAppearance> {
+    const packet = characterAppearancePacket(value);
+    const operation = this.#commands.then(async () => {
+      if (!this.connected) throw new Error('Connect the Agent Companion first.');
+      if (this.#protocol < characterAppearanceProtocol)
+        throw new Error('Update the device firmware to change Blobby’s appearance.');
+      const line = await this.#request(packet, candidate =>
+        candidate.startsWith('CHARACTER_APPEARANCE ') || candidate.startsWith('COMMAND_ERROR '));
+      if (line.startsWith('COMMAND_ERROR ')) throw new Error(line.slice('COMMAND_ERROR '.length));
+      const appearance = parseCharacterAppearanceLine(line);
+      if (appearance.palette !== value.palette || appearance.accessory !== value.accessory)
+        throw new Error('The device did not apply the requested character appearance.');
+      this.#appearance = appearance;
+      this.#changed();
+      return appearance;
+    });
+    this.#commands = operation.then(() => undefined, () => undefined);
+    return operation;
+  }
+
   async #readOrientation(): Promise<void> {
     if (this.#protocol < orientationProtocol) {
       this.#orientation = null;
@@ -653,6 +683,17 @@ export class UsbTransport {
         || candidate.startsWith('COMMAND_ERROR '));
     if (line.startsWith('COMMAND_ERROR ')) throw new Error(line.slice('COMMAND_ERROR '.length));
     this.#orientation = parseOrientationLine(line);
+  }
+
+  async #readAppearance(): Promise<void> {
+    if (this.#protocol < characterAppearanceProtocol) {
+      this.#appearance = null;
+      return;
+    }
+    const line = await this.#request('a', candidate => candidate.startsWith('CHARACTER_APPEARANCE ')
+        || candidate.startsWith('COMMAND_ERROR '));
+    if (line.startsWith('COMMAND_ERROR ')) throw new Error(line.slice('COMMAND_ERROR '.length));
+    this.#appearance = parseCharacterAppearanceLine(line);
   }
 
   // The device scans with its own radio, so the list holds only networks it can actually join.
@@ -682,6 +723,7 @@ export class UsbTransport {
     }
     this.#protocol = protocol;
     if (protocol < orientationProtocol) this.#orientation = null;
+    if (protocol < characterAppearanceProtocol) this.#appearance = null;
     this.#adaptivePatchRam = /\bpatch_ram=adaptive\b/.test(info);
     this.#firmware = /\bfirmware=([0-9a-f]{16})\b/.exec(info)?.[1] ?? null;
     this.#network = deviceNetwork(/\bssid_b64=([A-Za-z0-9+/=]*)/.exec(info)?.[1],
@@ -696,6 +738,7 @@ export class UsbTransport {
       const info = await this.#request('i', line => line.startsWith('INFO protocol='));
       this.#applyInfo(info);
       await this.#readOrientation();
+      await this.#readAppearance();
       console.log(`[usb] ${info}`);
       this.#changed();
     }).catch(error => console.error(`[usb] ${this.#message(error)}`));
@@ -714,6 +757,7 @@ export class UsbTransport {
       const previousNetwork = this.#network;
       this.#applyInfo(info);
       await this.#readOrientation();
+      await this.#readAppearance();
       const network = deviceNetwork(/\bssid_b64=([A-Za-z0-9+/=]*)/.exec(info)?.[1],
                                     /\bwifi_connected=1\b/.test(info));
       if (network?.ssid !== previousNetwork?.ssid || network?.connected !== previousNetwork?.connected

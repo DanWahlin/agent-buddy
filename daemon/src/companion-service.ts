@@ -69,6 +69,11 @@ import {isOrientationOffset, type DeviceOrientation} from './orientation-setting
 import {deviceUsageLines, UsageTracker, usageLines, type UsageTotals, type UsageWindow} from './usage-tracker.js';
 import {loadWifiConfig, saveWifiConfig, validateWifiCredentials} from './wifi-config.js';
 import {OnboardingStore, SetupError, type OnboardingChange, type OnboardingState, type OnboardingStep} from './onboarding.js';
+import {
+  characterAppearanceProtocol, defaultCharacterAppearance,
+  deviceCharacterAppearance, loadCharacterAppearance, saveCharacterAppearance,
+  type CharacterAppearance, type DeviceCharacterAppearance,
+} from './character-appearance.js';
 
 export interface InstallState {
   character: string;
@@ -181,6 +186,7 @@ export interface CompanionStatus extends DaemonStatus {
   firmware: FirmwareStatus;
   installing: InstallState | null;
   lastInstall: InstallResult | null;
+  characterAppearance: CharacterAppearance;
   agents: AgentStatus[];
   drivingAgents: AgentId[];
   badges: {
@@ -199,6 +205,7 @@ export interface CompanionStatus extends DaemonStatus {
     // The desktop app's sound volume, 0 to 100.
     volume: number;
     character: string;
+    appearance: DeviceCharacterAppearance;
     // The .acpk the desktop renders, the same file the device installs; null if it is missing.
     pack: string | null;
     // Whether the desktop app runs, which is apart from whether it shows the character.
@@ -286,6 +293,8 @@ export class CompanionService extends EventEmitter {
   #settingsOpenedAt = 0;
   #display: DisplaySettings;
   #characterPreference = 'copilot';
+  #characterAppearance: CharacterAppearance = defaultCharacterAppearance;
+  #characterAppearanceDevice: DeviceCharacterAppearance = {palette: 0, accessory: 255};
   readonly #usageTracker: Pick<UsageTracker, 'refresh' | 'totals'>;
   #usageTotals: UsageTotals = {aic: null, tokens: null};
   #usageTimer: NodeJS.Timeout | null = null;
@@ -429,6 +438,7 @@ export class CompanionService extends EventEmitter {
       port: this.#transport.address,
       character: this.#transport.character,
       charactersRevision: this.#charactersRevision,
+      characterAppearance: this.#characterAppearance,
       network: this.#transport.network,
       orientation: this.#transport.orientation,
       mode: this.#transport.mode,
@@ -447,6 +457,7 @@ export class CompanionService extends EventEmitter {
         sounds: this.#display.desktopSounds,
         volume: this.#display.desktopVolume,
         character: this.desktopCharacter(),
+        appearance: this.#characterAppearanceDevice,
         pack: desktopPackPath(this.desktopCharacter()),
         app: this.#desktopApp.status(),
       },
@@ -489,6 +500,32 @@ export class CompanionService extends EventEmitter {
 
   async refreshCharacterPreference(): Promise<void> {
     this.#characterPreference = await loadCharacterPreference().catch(() => 'copilot');
+    this.#characterAppearance = await loadCharacterAppearance();
+    try {
+      await this.#characterBuilder.refresh();
+      const pack = (await readCharacterPack('blobby')).appearance;
+      this.#characterAppearanceDevice = deviceCharacterAppearance(this.#characterAppearance, pack);
+      this.#transport.rememberCharacterAppearance(this.#characterAppearanceDevice);
+    } catch (error) {
+      console.error(`[appearance] ${error instanceof Error ? error.message : String(error)}`);
+      this.#characterAppearance = defaultCharacterAppearance;
+    }
+  }
+
+  async setCharacterAppearance(value: CharacterAppearance): Promise<CharacterAppearance> {
+    return this.#mutate(async () => {
+      const pack = (await readCharacterPack('blobby')).appearance;
+      const device = deviceCharacterAppearance(value, pack);
+      if (this.#transport.connected && (this.#transport.protocol ?? 0) < characterAppearanceProtocol)
+        throw new Error('Update the device firmware to change Blobby’s appearance.');
+      if (this.#transport.connected) await this.#transport.setCharacterAppearance(device);
+      else this.#transport.rememberCharacterAppearance(device);
+      await saveCharacterAppearance(value);
+      this.#characterAppearance = value;
+      this.#characterAppearanceDevice = device;
+      this.emit('change');
+      return value;
+    });
   }
 
   agentStatuses(): AgentStatus[] {

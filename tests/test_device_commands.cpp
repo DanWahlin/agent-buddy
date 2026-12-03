@@ -13,7 +13,7 @@ static DeviceCommand send(DeviceCommands& parser, const std::string& text) {
 }
 
 int main() {
-  static_assert(kDeviceProtocol == 12);
+  static_assert(kDeviceProtocol == 13);
   DeviceCommands parser;
   for (DeviceCommand command : {DeviceCommand::Idle, DeviceCommand::Surprise, DeviceCommand::Working,
                                 DeviceCommand::Complete, DeviceCommand::Attention}) {
@@ -25,6 +25,10 @@ int main() {
   assert(send(parser, "u") == DeviceCommand::UploadCharacter);
   assert(send(parser, "w") == DeviceCommand::ScanWifi);
   assert(send(parser, "o") == DeviceCommand::GetOrientation);
+  assert(send(parser, "a") == DeviceCommand::GetCharacterAppearance);
+  assert(send(parser, "~1,8\n") == DeviceCommand::SetCharacterAppearance);
+  assert(std::strcmp(parser.payload(), "1,8") == 0);
+  assert(send(parser, "~1-8\n") == DeviceCommand::Invalid);
   assert(send(parser, "^-25\n") == DeviceCommand::ConfigureOrientation);
   int16_t offset;
   assert(parseOrientationOffset(parser.payload(), offset) && offset == -25);

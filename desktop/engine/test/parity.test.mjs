@@ -35,8 +35,9 @@ function nativePreview() {
   execFileSync(process.env.CXX ?? 'clang++', [
     '-std=c++17', '-O2',
     join(repository, 'tools', 'character_preview.cpp'),
-    ...['CharacterMotion', 'CharacterFrame', 'FullFrameRenderer', 'CharacterPack', 'AgentBadges', 'CharacterEffects',
-      'SpriteMotion', 'SpriteRenderer', 'SpriteStorage'].map(name => join(firmware, name + '.cpp')),
+    ...['CharacterMotion', 'CharacterFrame', 'FullFrameRenderer', 'BlobbyAppearanceRenderer',
+      'CharacterAppearance', 'CharacterPack', 'AgentBadges', 'CharacterEffects', 'SpriteMotion',
+      'SpriteRenderer', 'SpriteStorage'].map(name => join(firmware, name + '.cpp')),
     '-lz', '-o', out,
   ], { stdio: 'inherit' });
   return out;
@@ -69,10 +70,10 @@ function nativeSession(binary) {
     }
   }
   return {
-    frame(dt, mode, character, direction = -1) {
+    frame(dt, mode, character, direction = -1, palette = 0, accessory = 255) {
       return new Promise((resolve, reject) => {
         waiting.push({ resolve, reject });
-        child.stdin.write(`${dt} ${mode} 1 ${character} ${direction}\n`);
+        child.stdin.write(`${dt} ${mode} 1 ${character} ${direction} ${palette} ${accessory}\n`);
       });
     },
     close() { child.stdin.end(); },
@@ -81,7 +82,7 @@ function nativeSession(binary) {
 
 const ready = existsSync(enginePath) && existsSync(join(packs, 'copilot.acpk'));
 
-for (const character of ['copilot', 'claude', 'grok', 'openclaw']) {
+for (const character of ['blobby', 'copilot', 'claude', 'grok', 'openclaw']) {
   test(`${character}: the desktop engine matches the device frame for frame`,
     { skip: ready ? false : 'needs the built engine and packs' }, async () => {
       const require = createRequire(import.meta.url);
@@ -130,3 +131,34 @@ for (const character of ['copilot', 'claude', 'grok', 'openclaw']) {
       assert.equal(compared, script.length);
     });
 }
+
+test('blobby: every palette and accessory matches the device frame for frame',
+    { skip: ready ? false : 'needs the built engine and packs' }, async () => {
+      const require = createRequire(import.meta.url);
+      const engine = await require(enginePath)();
+      const bytes = readFileSync(join(packs, 'blobby.acpk'));
+      engine.HEAPU8.set(bytes, engine._ac_reserve(bytes.length));
+      assert.equal(engine._ac_load_reserved(SEED), 1, engine.UTF8ToString(engine._ac_error()));
+      const width = engine._ac_width();
+      const height = engine._ac_height();
+      const native = nativeSession(nativePreview());
+      try {
+        for (const palette of [0, 1]) {
+          for (const accessory of [255, ...Array.from({length: 17}, (_, index) => index)]) {
+            assert.equal(engine._ac_appearance(palette, accessory), 1);
+            const pixels = engine._ac_frame(0, 0);
+            const expected = await native.frame(0, -1, 'blobby', -1, palette, accessory);
+            const rgba = engine.HEAPU8.subarray(pixels, pixels + width * height * 4);
+            for (let i = 0; i < width * height; i++) {
+              const swapped = expected.readUInt16LE(i * 2);
+              const rgb = ((swapped << 8) | (swapped >> 8)) & 0xffff;
+              assert.equal(rgba[i * 4], Math.floor(((rgb >> 11) & 31) * 255 / 31));
+              assert.equal(rgba[i * 4 + 1], Math.floor(((rgb >> 5) & 63) * 255 / 63));
+              assert.equal(rgba[i * 4 + 2], Math.floor((rgb & 31) * 255 / 31));
+            }
+          }
+        }
+      } finally {
+        native.close();
+      }
+    });

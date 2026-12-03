@@ -26,7 +26,7 @@ async function load(character) {
   return engine;
 }
 
-for (const character of ['copilot', 'grok']) {
+for (const character of ['copilot', 'grok', 'blobby']) {
   test(`${character}: the cached cut-out matches a fresh one`, { skip: skipFor(character) }, async () => {
     const engine = await load(character);
     const size = engine._ac_width() * engine._ac_height() * 4;

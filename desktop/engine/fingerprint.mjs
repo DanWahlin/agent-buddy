@@ -20,8 +20,9 @@ const firmware = join(repository, 'firmware', 'AgentCompanion', 'src');
 /** The translation units that build.mjs compiles. */
 export const compiledSources = [
   join(here, 'engine.cpp'),
-  ...['CharacterMotion', 'CharacterFrame', 'FullFrameRenderer', 'CharacterPack', 'AgentBadges', 'CharacterEffects',
-    'SpriteMotion', 'SpriteRenderer', 'SpriteStorage'].map(name => join(firmware, name + '.cpp')),
+  ...['CharacterMotion', 'CharacterFrame', 'FullFrameRenderer', 'BlobbyAppearanceRenderer',
+    'CharacterAppearance', 'CharacterPack', 'AgentBadges', 'CharacterEffects', 'SpriteMotion',
+    'SpriteRenderer', 'SpriteStorage'].map(name => join(firmware, name + '.cpp')),
 ];
 
 /** The compiled sources and every file they include, then the build scripts. */

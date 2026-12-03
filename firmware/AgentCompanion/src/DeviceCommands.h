@@ -6,9 +6,10 @@ namespace copilot {
 enum class DeviceCommand {
   None, Invalid, Capture, Heap, Info, UploadCharacter, ConfigureWifi, ScanWifi,
   DefineAgentIcon, SetAgentBadges, SetUsage, GetOrientation, ConfigureOrientation,
+  SetCharacterAppearance, GetCharacterAppearance,
   Idle, Surprise, Working, Complete, Attention
 };
-constexpr unsigned kDeviceProtocol = 12;
+constexpr unsigned kDeviceProtocol = 13;
 
 inline const char* commandName(DeviceCommand command) {
   switch (command) {
@@ -82,6 +83,8 @@ class DeviceCommands {
       allowed = alphaNum || byte == ' ' || byte == ',' || byte == '.' || byte == ':' || byte == '|';
     else if (packet_ == Packet::Orientation)
       allowed = (byte >= '0' && byte <= '9') || byte == '-';
+    else if (packet_ == Packet::Appearance)
+      allowed = (byte >= '0' && byte <= '9') || byte == ',';
     if (invalid_ || length_ == sizeof(text_) - 1 || !allowed) invalid_ = true;
     else text_[length_++] = byte;
     return DeviceCommand::None;
@@ -96,7 +99,7 @@ class DeviceCommands {
   const char* payload() const { return text_; }
 
  private:
-  enum class Packet : uint8_t { Mode, Wifi, Icon, Agents, Usage, Orientation };
+  enum class Packet : uint8_t { Mode, Wifi, Icon, Agents, Usage, Orientation, Appearance };
   // A packet starts with its prefix and ends at '\n'; a mode packet ends with a mode name.
   struct PacketStart {
     char prefix;
@@ -110,6 +113,7 @@ class DeviceCommands {
     {'&', Packet::Agents, DeviceCommand::SetAgentBadges},
     {'$', Packet::Usage, DeviceCommand::SetUsage},
     {'^', Packet::Orientation, DeviceCommand::ConfigureOrientation},
+    {'~', Packet::Appearance, DeviceCommand::SetCharacterAppearance},
   };
   struct ByteCommand {
     char byte;
@@ -119,6 +123,7 @@ class DeviceCommands {
     {'o', DeviceCommand::GetOrientation}, {'s', DeviceCommand::Capture},
     {'h', DeviceCommand::Heap}, {'i', DeviceCommand::Info},
     {'u', DeviceCommand::UploadCharacter}, {'w', DeviceCommand::ScanWifi},
+    {'a', DeviceCommand::GetCharacterAppearance},
   };
   char text_[192] = {};
   unsigned length_ = 0;

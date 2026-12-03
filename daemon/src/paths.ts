@@ -121,6 +121,12 @@ export function characterPreferencePath(): string {
   return join(defaultDataDirectory(process.platform, homedir(), process.env), 'character.json');
 }
 
+export function characterAppearancePath(): string {
+  if (process.env.AGENT_COMPANION_APPEARANCE_CONFIG)
+    return process.env.AGENT_COMPANION_APPEARANCE_CONFIG;
+  return join(defaultDataDirectory(process.platform, homedir(), process.env), 'character-appearance.json');
+}
+
 export function displaySettingsPath(): string {
   if (process.env.AGENT_COMPANION_DISPLAY_CONFIG) return process.env.AGENT_COMPANION_DISPLAY_CONFIG;
   return join(defaultDataDirectory(process.platform, homedir(), process.env), 'display.json');

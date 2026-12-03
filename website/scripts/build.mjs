@@ -35,7 +35,8 @@ const out = outIndex >= 0 ? path.resolve(args[outIndex + 1]) : path.join(site, "
 const download = args.includes("--download");
 const packsIndex = args.indexOf("--packs");
 const addOnSource = packsIndex >= 0 ? path.resolve(args[packsIndex + 1]) : path.join(site, "packs");
-const CHARACTERS = ["copilot", "claude", "grok", "openclaw"];
+const CHARACTERS = JSON.parse(fs.readFileSync(
+  path.join(repo, "characters", "built-in.json"), "utf8"));
 const SKIP = new Set(["dist", "scripts", "README.md", "packs"]);
 // The pack format (tools/character_pack.py) and Agent Buddy's limits (daemon/src/character-pack.ts).
 const PACK_ID = /^[a-z0-9][a-z0-9-]{0,15}$/;

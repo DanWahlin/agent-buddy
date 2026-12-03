@@ -1,0 +1,123 @@
+{
+  "formatVersion": 1,
+  "palettes": [
+    {
+      "id": "stable",
+      "name": "Stable",
+      "body": "#23A8F2"
+    },
+    {
+      "id": "insiders",
+      "name": "Insiders",
+      "body": "#24BFA5"
+    }
+  ],
+  "accessories": [
+    {
+      "id": "cowboy-hat",
+      "name": "Cowboy Hat",
+      "atlas": "cowboy-hat.png",
+      "flags": 3
+    },
+    {
+      "id": "top-hat-monocle",
+      "name": "Grand Top Hat & Monocle",
+      "atlas": "grand-top-hat-monocle.png",
+      "flags": 1
+    },
+    {
+      "id": "sailor-hat",
+      "name": "Light Sailor Hat",
+      "atlas": "sailor-hat.png",
+      "flags": 3
+    },
+    {
+      "id": "dark-sailor-hat",
+      "name": "Dark Sailor Hat",
+      "atlas": "dark-sailor-hat.png",
+      "flags": 3
+    },
+    {
+      "id": "baseball-cap",
+      "name": "Baseball Cap",
+      "atlas": "baseball-cap.png",
+      "flags": 3
+    },
+    {
+      "id": "party-hat",
+      "name": "Leaning Party Hat",
+      "atlas": "leaning-party-hat.png",
+      "flags": 3
+    },
+    {
+      "id": "pink-party-hat",
+      "name": "Pink Party Hat",
+      "atlas": "pink-party-hat.png",
+      "flags": 3
+    },
+    {
+      "id": "spinner-hat",
+      "name": "Full-Size Spinner Hat",
+      "atlas": "full-size-spinner-hat.png",
+      "flags": 3
+    },
+    {
+      "id": "propeller-hat",
+      "name": "Propeller Hat",
+      "atlas": "propeller-hat.png",
+      "flags": 7
+    },
+    {
+      "id": "construction-hard-hat",
+      "name": "Construction Hard Hat",
+      "atlas": "construction-hard-hat.png",
+      "flags": 3
+    },
+    {
+      "id": "firefighter-helmet",
+      "name": "Firefighter Helmet",
+      "atlas": "firefighter-helmet.png",
+      "flags": 3
+    },
+    {
+      "id": "crown",
+      "name": "Crown",
+      "atlas": "crown.png",
+      "flags": 3
+    },
+    {
+      "id": "artist-beret",
+      "name": "Artist Beret",
+      "atlas": "artist-beret.png",
+      "flags": 3
+    },
+    {
+      "id": "bamboo-hat",
+      "name": "Bamboo Hat",
+      "atlas": "bamboo-hat.png",
+      "flags": 3
+    },
+    {
+      "id": "straw-hat",
+      "name": "Straw Hat",
+      "atlas": "straw-hat.png",
+      "flags": 3
+    },
+    {
+      "id": "white-chef-hat",
+      "name": "White Chef Hat",
+      "atlas": "white-chef-hat.png",
+      "flags": 3
+    },
+    {
+      "id": "wizard-hat",
+      "name": "Wizard Hat",
+      "atlas": "wizard-hat.png",
+      "flags": 3
+    }
+  ],
+  "rigRecords": 312,
+  "rigBytes": 3744,
+  "bytes": 23604,
+  "sha256": "2f242e161898c0c7c10cc103a853116cad54bfd9d26e82377b35c06072267d9b"
+}

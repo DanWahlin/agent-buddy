@@ -1,6 +1,6 @@
 # Characters
 
-This repository ships only **Copilot**, **OpenClaw**, **Claude**, and **Grok**. Their
+This repository ships **Blobby**, **Copilot**, **OpenClaw**, **Claude**, and **Grok**. Their
 ids are declared in [`built-in.json`](built-in.json). Built-in builds and desktop
 bundles reject additional source folders, and release archives exclude cached
 add-on packs from `build/characters`.
@@ -25,6 +25,12 @@ Each lowercase folder is a self-contained character pack source. `character.json
   "validator": "tools/embed_openclaw_lab.py"
 }
 ```
+
+Blobby uses the optional ACPK appearance extension: one full-frame body plus
+two palettes, per-frame accessory rig records, and 17 accessory atlases. The
+extension stays inside the v1 data region, so older firmware can still render
+Blobby's Stable/no-accessory base while protocol 13 firmware applies the saved
+selection.
 
 `layout` is either `base-patch` (metadata has `frames`, `baseBounds`, `maxPatchPixels`, and `trackSteps`) or `full-frame` (metadata has `blocks` as `[offset, size]` entries). Validators are loaded from the character folder and should expose `validate(root)`.
 

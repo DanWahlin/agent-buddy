@@ -10,6 +10,7 @@
 
 extern "C" const uint8_t kCopilotPack[], kCopilotPackEnd[];
 extern "C" const uint8_t kOpenClawPack[], kOpenClawPackEnd[];
+extern "C" const uint8_t kBlobbyPack[], kBlobbyPackEnd[];
 
 namespace {
 using namespace copilot;
@@ -25,6 +26,11 @@ struct Pack {
   uint8_t* bytes() { return reinterpret_cast<uint8_t*>(words.data()); }
   void put16(size_t offset, uint16_t value) { std::memcpy(bytes() + offset, &value, 2); }
   void put32(size_t offset, uint32_t value) { std::memcpy(bytes() + offset, &value, 4); }
+  uint32_t get32(size_t offset) const {
+    uint32_t value;
+    std::memcpy(&value, reinterpret_cast<const uint8_t*>(words.data()) + offset, 4);
+    return value;
+  }
 };
 
 std::string bind(Pack& pack, size_t maxBytes = kPartitionBytes) {
@@ -48,13 +54,27 @@ void rejects(const uint8_t* begin, const uint8_t* end, Change change, const char
 int main() {
   Pack copilot(kCopilotPack, kCopilotPackEnd);
   Pack openclaw(kOpenClawPack, kOpenClawPackEnd);
-  assert(bind(copilot).empty() && bind(openclaw).empty());
+  Pack blobby(kBlobbyPack, kBlobbyPackEnd);
+  assert(bind(copilot).empty() && bind(openclaw).empty() && bind(blobby).empty());
 
   CharacterPack bound;
   assert(!bindCharacterPack(copilot.bytes(), copilot.size, kPartitionBytes, bound));
   assert(std::string(bound.header.id) == "copilot" && std::string(bound.header.name) == "Copilot");
   assert(bound.header.frameCount == kSpriteFrameCount && bound.frames && !bound.blocks);
   assert(bound.header.walkDirection == kNoWalkDirection);
+  CharacterPack blobbyPack;
+  assert(!bindCharacterPack(blobby.bytes(), blobby.size, kPartitionBytes, blobbyPack));
+  assert(blobbyPack.appearance.bytes && blobbyPack.appearance.accessories
+         && blobbyPack.appearance.rig);
+  assert(blobbyPack.header.appearanceBytes > 0);
+  rejects(kBlobbyPack, kBlobbyPackEnd,
+          [](Pack& p) { p.put32(kPackAppearanceOffset + 4, p.size); },
+          "outside");
+  rejects(kBlobbyPack, kBlobbyPackEnd,
+          [](Pack& p) {
+            const uint32_t extension = p.get32(kPackAppearanceOffset + 4);
+            p.bytes()[p.get32(140) + extension] = 'X';
+          }, "appearance extension metadata");
 
   const uint8_t* begin = kCopilotPack;
   const uint8_t* end = kCopilotPackEnd;

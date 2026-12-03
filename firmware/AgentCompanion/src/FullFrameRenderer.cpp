@@ -8,6 +8,10 @@
 namespace copilot {
 namespace {
 constexpr size_t kPixels = static_cast<size_t>(kCharacterFrameWidth) * kFrameHeight;
+
+bool sameBlock(const SpriteBlock& a, const SpriteBlock& b) {
+  return a.offset == b.offset && a.size == b.size;
+}
 }
 
 bool FullFrameRenderer::decode(const CharacterPack& pack, unsigned blockIndex, uint16_t* output) {
@@ -24,7 +28,15 @@ bool FullFrameRenderer::decode(const CharacterPack& pack, unsigned blockIndex, u
 }
 
 bool FullFrameRenderer::render(const SpritePose& pose, float effectSeconds, uint16_t* frame) {
+  CharacterState state;
+  state.pose = pose;
+  state.effectSeconds = effectSeconds;
+  return render(state, frame);
+}
+
+bool FullFrameRenderer::render(const CharacterState& state, uint16_t* frame) {
   error_ = nullptr;
+  const SpritePose& pose = state.pose;
   const CharacterPack* pack = characterPack();
   if (!pack || pack->header.layout != PackLayout::FullFrame) {
     error_ = "Installed character pack does not use the full-frame layout.";
@@ -37,22 +49,32 @@ bool FullFrameRenderer::render(const SpritePose& pose, float effectSeconds, uint
   if (pose.direction >= kSpriteDirections || pose.index >= kSpriteSteps
       || pose.blinkLevel >= kSpriteBlinkLevels
       || (pose.blinkBlend && pose.blinkLevel + 1 >= kSpriteBlinkLevels)
-      || !std::isfinite(effectSeconds) || effectSeconds < 0) {
+      || !std::isfinite(state.effectSeconds) || state.effectSeconds < 0) {
     error_ = "Invalid full-frame sprite pose.";
     return false;
   }
   const PackHeader& header = pack->header;
   constexpr int top = (kCharacterFrameHeight - kFrameHeight) / 2;
-  const unsigned index = walkIndex(header, pose.direction, pose.index, effectSeconds);
+  const unsigned index = walkIndex(header, pose.direction, pose.index, state.effectSeconds);
   const unsigned frameIndex = pose.direction * kSpriteSteps + index;
   const unsigned blockIndex = frameIndex * kSpriteBlinkLevels + pose.blinkLevel;
-  const uint32_t key = blockIndex * 256 + pose.blinkBlend;
-  if (cacheKey_ == key) {
+  if (blockIndex + (pose.blinkBlend ? 1 : 0) >= header.frameCount) {
+    error_ = "Full-frame sprite block index is invalid.";
+    return false;
+  }
+  CacheKey key;
+  key.block = pack->blocks[blockIndex];
+  if (pose.blinkBlend) key.blendBlock = pack->blocks[blockIndex + 1];
+  key.blinkBlend = pose.blinkBlend;
+  if (appearance_) key.look = appearance_->look(*pack, state);
+  if (cacheValid_ && sameBlock(key.block, cacheKey_.block)
+      && sameBlock(key.blendBlock, cacheKey_.blendBlock)
+      && key.blinkBlend == cacheKey_.blinkBlend && key.look == cacheKey_.look) {
     std::memcpy(frame, cached_,
                 kCharacterFrameWidth * kCharacterFrameHeight * sizeof(uint16_t));
     return true;
   }
-  cacheKey_ = UINT32_MAX;
+  cacheValid_ = false;
   uint16_t* cachedArt = cached_ + top * kCharacterFrameWidth;
   if (!decode(*pack, blockIndex, cachedArt)) return false;
   std::memset(cached_, 0, top * kCharacterFrameWidth * sizeof(uint16_t));
@@ -82,9 +104,19 @@ bool FullFrameRenderer::render(const SpritePose& pose, float effectSeconds, uint
       }
     }
   }
+  if (appearance_ && !appearance_->apply(*pack, key.look, cached_)) {
+    error_ = appearance_->error();
+    return false;
+  }
   cacheKey_ = key;
+  cacheValid_ = true;
   std::memcpy(frame, cached_,
               kCharacterFrameWidth * kCharacterFrameHeight * sizeof(uint16_t));
   return true;
+}
+
+void FullFrameRenderer::invalidate() {
+  cacheValid_ = false;
+  if (appearance_) appearance_->invalidate();
 }
 }
