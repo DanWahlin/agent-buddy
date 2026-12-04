@@ -82,7 +82,7 @@ function nativeSession(binary) {
 
 const ready = existsSync(enginePath) && existsSync(join(packs, 'copilot.acpk'));
 
-for (const character of ['blobby', 'copilot', 'claude', 'grok', 'openclaw']) {
+for (const character of ['blobby', 'copilot', 'claude', 'devin', 'grok', 'openclaw']) {
   test(`${character}: the desktop engine matches the device frame for frame`,
     { skip: ready ? false : 'needs the built engine and packs' }, async () => {
       const require = createRequire(import.meta.url);

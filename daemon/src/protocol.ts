@@ -37,6 +37,7 @@ export interface HookPayload {
   tool_call_id?: string;
   timestamp?: number | string;
   notification_type?: string;
+  countPromptAsWork?: boolean;
   [key: string]: unknown;
 }
 

@@ -1,0 +1,7 @@
+{
+  "id": "devin",
+  "name": "Devin",
+  "layout": "full-frame",
+  "frames": "frames.bin",
+  "metadata": "frames.json"
+}

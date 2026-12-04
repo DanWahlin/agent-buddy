@@ -5,11 +5,13 @@ import {dirname, join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
 import {parseDocument} from 'yaml';
+import {parse as parseJsonc} from 'jsonc-parser';
 import {claudeAdapter, claudeConfigPath} from '../src/agents/claude.js';
 import {codexAdapter, codexApproval, codexApps, codexClients, codexRunStep, codexUpdateSteps} from '../src/agents/codex.js';
 import {asarPackageVersion, bundledCodexCli, clientVersions, findApp, parseWindowsPackages} from '../src/agents/apps.js';
 import {codexQuote, versionOf} from '../src/agents/commands.js';
 import {copilotAdapter, copilotAppSpec, copilotVersions} from '../src/agents/copilot.js';
+import {devinAdapter, devinConfigPath} from '../src/agents/devin.js';
 import {grokAdapter, runsClaudeHooks} from '../src/agents/grok.js';
 import {hermesAdapter} from '../src/agents/hermes.js';
 import {openclawAdapter} from '../src/agents/openclaw.js';
@@ -50,6 +52,129 @@ async function fixture(): Promise<{root: string; home: string; ctx: AgentContext
   });
   return {root, home, ctx, cleanup: async () => rm(root, {recursive: true, force: true})};
 }
+
+test('Devin lifecycle hooks coexist with user settings and can be safely reinstalled and removed', async () => {
+  const {ctx, cleanup} = await fixture();
+  try {
+    const path = devinConfigPath(ctx);
+    await devinAdapter.uninstall(ctx);
+    assert.equal(existsSync(path), false);
+    const original = {permissions: {exec: 'ask'}, hooks: {PreToolUse: [{hooks: [{type: 'command', command: 'other'}]}]}};
+    await mkdir(dirname(path), {recursive: true});
+    await writeFile(path, JSON.stringify(original));
+    await devinAdapter.install(ctx);
+    await devinAdapter.install(ctx);
+    assert.equal(devinAdapter.hookStatus(ctx), 'installed');
+    const installed = JSON.parse(await readFile(path, 'utf8'));
+    assert.equal(installed.hooks.PreToolUse.length, 2);
+    assert.match(installed.hooks.PreToolUse[1].hooks[0].command, /' hook devin PreToolUse$/);
+    assert.equal(existsSync(`${path}.bak`), true);
+    assert.equal(devinAdapter.hookStatus({...ctx, cli: '/replacement/daemon/dist/src/cli.js'}), 'outdated');
+    await devinAdapter.uninstall(ctx);
+    assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), original);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('Devin preserves commented settings when installing, detecting, and removing hooks', async () => {
+  const {ctx, cleanup} = await fixture();
+  try {
+    const path = devinConfigPath(ctx);
+    const original = '// Devin settings\n{\n  /* keep this */ "theme_mode": "dark",\n'
+      + '  "read_config_from": {"claude": false},\n'
+      + '  "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "other"}]}]},\n}\n';
+    await mkdir(dirname(path), {recursive: true});
+    await writeFile(path, original);
+    await devinAdapter.install(ctx);
+    const installed = await readFile(path, 'utf8');
+    assert.match(installed, /\/\/ Devin settings/);
+    assert.match(installed, /\/\* keep this \*\/ "theme_mode": "dark"/);
+    assert.equal(devinAdapter.hookStatus(ctx), 'installed');
+    assert.equal(devinAdapter.note?.(ctx), undefined);
+    await devinAdapter.install(ctx);
+    assert.equal(await readFile(path, 'utf8'), installed);
+    await devinAdapter.uninstall(ctx);
+    const removed = await readFile(path, 'utf8');
+    assert.match(removed, /\/\/ Devin settings/);
+    assert.match(removed, /\/\* keep this \*\/ "theme_mode": "dark"/);
+    assert.deepEqual(parseJsonc(removed), parseJsonc(original));
+    assert.equal(await readFile(`${path}.bak`, 'utf8'), original);
+    await devinAdapter.uninstall(ctx);
+    assert.equal(await readFile(path, 'utf8'), removed);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('Devin refuses to modify malformed configs', async () => {
+  const {ctx, cleanup} = await fixture();
+  try {
+    const path = devinConfigPath(ctx);
+    await mkdir(dirname(path), {recursive: true});
+    for (const broken of ['// comment\n{"hooks": {\n', '[1, 2]\n', '{/* unclosed']) {
+      await writeFile(path, broken);
+      await assert.rejects(devinAdapter.install(ctx), /left unchanged/);
+      await assert.rejects(devinAdapter.uninstall(ctx), /left unchanged/);
+      assert.equal(await readFile(path, 'utf8'), broken);
+      assert.equal(existsSync(`${path}.bak`), false);
+    }
+  } finally {
+    await cleanup();
+  }
+});
+
+test('Devin installs PowerShell commands for paths with spaces or apostrophes on Windows', async () => {
+  const {ctx, home, cleanup} = await fixture();
+  try {
+    const windows = {...ctx, platform: 'win32' as const, env: {APPDATA: join(home, 'App Data')},
+      node: join(home, "Node's folder", 'node.exe')};
+    await touch(windows.node);
+    const path = devinConfigPath(windows);
+    assert.equal(path, join(home, 'App Data', 'devin', 'config.json'));
+    await devinAdapter.install(windows);
+    const installed = JSON.parse(await readFile(path, 'utf8'));
+    assert.match(installed.hooks.Stop[0].hooks[0].command, /^& '.*Node''s folder.*' '.*' hook devin Stop$/);
+    assert.equal(devinAdapter.hookStatus(windows), 'installed');
+  } finally {
+    await cleanup();
+  }
+});
+
+test('only Devin lifecycle fields reach the coordinator, including permission and no-tool completion', () => {
+  const coordinator = new StateCoordinator(() => undefined);
+  const payload = {session_id: 'test', prompt_id: 'private', prompt: 'private', tool_input: {command: 'private'}};
+  const send = (name: string, tool_name?: string) => {
+    const [hook] = devinAdapter.normalize(name, {...payload, tool_name}, Date.now());
+    assert.ok(hook);
+    assert.equal(hook.payload.sessionId, 'devin:test');
+    assert.equal(hook.payload.prompt, undefined);
+    assert.equal(hook.payload.prompt_id, undefined);
+    assert.equal(hook.payload.tool_input, undefined);
+    coordinator.handle(hook.event, hook.payload);
+  };
+  try {
+    send('SessionStart');
+    assert.equal(coordinator.state, 'idle');
+    send('UserPromptSubmit');
+    assert.equal(coordinator.state, 'working');
+    assert.deepEqual(coordinator.agentBadgeRoles().active, [{id: 'devin', role: 'w'}]);
+    send('Stop');
+    assert.equal(coordinator.state, 'complete');
+    send('UserPromptSubmit');
+    send('PermissionRequest', 'exec');
+    assert.equal(coordinator.state, 'attention');
+    send('PostToolUse', 'read_file');
+    assert.equal(coordinator.state, 'attention');
+    send('PostToolUse', 'exec');
+    assert.equal(coordinator.state, 'working');
+    send('SessionEnd');
+    assert.equal(coordinator.state, 'idle');
+    assert.deepEqual(devinAdapter.normalize('Stop', {}, Date.now()), []);
+  } finally {
+    coordinator.close();
+  }
+});
 
 test('Claude install is merge-safe, idempotent, backed up, and removable', async () => {
   const {home, ctx, cleanup} = await fixture();
@@ -492,7 +617,7 @@ async function withAgentsConfig<T>(path: string, run: () => Promise<T>): Promise
   }
 }
 
-test('all six agents update connection status from real activity and retain pending approval gates', async () => {
+test('all agents update connection status from real activity and retain pending approval gates', async () => {
   const {root, home, ctx, cleanup} = await fixture();
   try {
     const bin = join(root, 'bin');
@@ -505,7 +630,7 @@ test('all six agents update connection status from real activity and retain pend
     await withAgentsConfig(config, async () => {
       const events = new Map<AgentId, number>();
       const statuses = () => agentStatuses(context, new Map(), events);
-      assert.equal(statuses().length, 6);
+      assert.equal(statuses().length, 7);
       for (const agent of statuses()) {
         assert.equal(agent.installed, true, agent.id);
         assert.equal(agent.action?.kind, ['codex', 'hermes'].includes(agent.id) ? 'approve' : 'restart', agent.id);

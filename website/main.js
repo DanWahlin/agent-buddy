@@ -10,6 +10,7 @@ const AGENTS = [
   { id: 'grok', name: 'Grok Build', color: '#E8EAED' },
   { id: 'hermes', name: 'Hermes Agent', color: '#F0C050' },
   { id: 'openclaw', name: 'OpenClaw', color: '#FF6B6B' },
+  { id: 'devin', name: 'Devin CLI', color: '#C69AFF' },
 ];
 const agent = (id) => AGENTS.find((a) => a.id === id);
 

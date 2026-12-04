@@ -1,6 +1,6 @@
 # Characters
 
-This repository ships **Blobby**, **Copilot**, **OpenClaw**, **Claude**, and **Grok**. Their
+This repository ships **Blobby**, **Copilot**, **OpenClaw**, **Claude**, **Grok**, and **Devin**. Their
 ids are declared in [`built-in.json`](built-in.json). Built-in builds and desktop
 bundles reject additional source folders, and release archives exclude cached
 add-on packs from `build/characters`.

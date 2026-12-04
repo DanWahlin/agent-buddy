@@ -245,7 +245,7 @@ repository's native character preview (`tools/character_preview.cpp`: the same
 firmware sources, compiled for the host). It runs that beside the WebAssembly
 engine with the same seed, and steps both through idle, working, attention,
 complete, surprise and idle again. It checks that every pixel of every frame
-matches, for Copilot, Claude, Grok and OpenClaw. Any change to the firmware's
+matches, for Blobby, Copilot, Claude, Devin, Grok and OpenClaw. Any change to the firmware's
 animation code reaches the desktop at the next build, and CI fails if the two
 ever disagree.
 The host preview uses binary output on Windows. Windows validation uses an
@@ -327,5 +327,5 @@ The code is under the repository's [MIT License](../LICENSE). The MIT License
 does not cover the characters: `copilot` renders a character of GitHub's,
 `claude` one of Anthropic's, `openclaw` one of the OpenClaw project's and `grok`
 one of xAI's. `blobby` uses the MIT-licensed VS Code chat-pet artwork from
-Microsoft. See
+Microsoft. `devin` is an original pocket-terminal character. See
 [TRADEMARKS.md](../TRADEMARKS.md).

@@ -8,6 +8,7 @@ import {claudeAdapter} from './claude.js';
 import {codexAdapter} from './codex.js';
 import {commandInvocation, findExecutable} from './commands.js';
 import {copilotAdapter} from './copilot.js';
+import {devinAdapter} from './devin.js';
 import {isHookCurrent} from './hook-config.js';
 import {grokAdapter, grokHookPath} from './grok.js';
 import {hermesAdapter} from './hermes.js';
@@ -33,6 +34,7 @@ export const adapters: readonly AgentAdapter[] = [
   grokAdapter,
   hermesAdapter,
   openclawAdapter,
+  devinAdapter,
 ];
 
 export const adapterById = new Map<AgentId, AgentAdapter>(adapters.map(adapter => [adapter.id, adapter]));

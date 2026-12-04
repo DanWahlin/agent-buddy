@@ -47,8 +47,8 @@ class CharacterPackTests(unittest.TestCase):
                        "kOpenClawPack", "kOpenClawPackEnd", "kGrokPack", "kGrokPackEnd"):
             self.assertIn(f"{symbol}:", assembly)
 
-    def test_only_the_five_shipped_characters_are_built_in(self):
-        expected = ["blobby", "claude", "copilot", "grok", "openclaw"]
+    def test_only_the_six_shipped_characters_are_built_in(self):
+        expected = ["blobby", "claude", "copilot", "devin", "grok", "openclaw"]
         self.assertEqual(json.loads((ROOT / "characters/built-in.json").read_text()), expected)
         self.assertEqual([path.name for path in packs.discover_characters()], expected)
         self.assertEqual(sorted(path.stem for path in self.paths.values()), expected)
