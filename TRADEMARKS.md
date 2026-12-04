@@ -49,7 +49,7 @@ their owners; Blobby's separately licensed exception is called out below:
   Visual Studio Code, VS Code, Blobby, and related marks belong to Microsoft.
   Their use here does not imply Microsoft's endorsement.
 - **Agent names and marks.** GitHub Copilot, Claude Code, Codex CLI, Grok
-  Build, Hermes Agent, and OpenClaw are trademarks of their owners. The agent
+  Build, Hermes Agent, OpenClaw, and Devin are marks of their owners. The agent
   badges refer to these agents. They do not mean that the owners endorse this
   project.
 

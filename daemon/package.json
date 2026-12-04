@@ -21,6 +21,7 @@
     "install:macos": "npm run install:daemon"
   },
   "dependencies": {
+    "jsonc-parser": "3.3.1",
     "serialport": "13.0.0",
     "yaml": "2.8.1"
   },

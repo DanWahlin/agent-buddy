@@ -16,7 +16,7 @@
 [Agent Buddy](https://getagentbuddy.com) works with the
 [Waveshare ESP32-S3-Touch-AMOLED-1.75-B or -C](https://www.amazon.com/dp/B0FBWDL117)
 and turns it into a character that reacts to your AI coding agents. When GitHub Copilot,
-Claude Code, Codex, Grok Build, Hermes Agent, or OpenClaw starts working,
+Claude Code, Codex, Grok Build, Hermes Agent, OpenClaw, or the local Devin CLI starts working,
 needs your approval, or finishes, the character shows it, along with a small
 badge for the agent involved.
 
@@ -73,10 +73,10 @@ actions are explicit dashboard/CLI commands; normal installation is unchanged.
   just finished.
 - **Usage:** GitHub Copilot AI credits (`AIC`) and agent tokens, at the bottom
   of the screen.
-- **Six supported agents:** GitHub Copilot, Claude Code, Codex, Grok Build,
-  Hermes Agent, and OpenClaw.
+- **Seven supported agents:** GitHub Copilot, Claude Code, Codex, Grok Build,
+  Hermes Agent, OpenClaw, and the local Devin CLI.
 - **Swappable characters:** the device holds one character at a time. It comes
-  with Copilot, and you can install Blobby, OpenClaw, Claude, Grok, a pack from the
+  with Copilot, and you can install Blobby, OpenClaw, Claude, Grok, Devin, a pack from the
   website's [Characters page](https://getagentbuddy.com/characters.html), or
   your own, over USB or Wi-Fi.
 - **Settings:** a local web page for agents, badges, characters, Wi-Fi, the
@@ -94,7 +94,7 @@ actions are explicit dashboard/CLI commands; normal installation is unchanged.
 
 ```mermaid
 flowchart LR
-    A["AI agents<br/>Copilot, Claude, Codex,<br/>Grok, Hermes, OpenClaw"] -- lifecycle hooks --> D["Companion service<br/>(runs in the background)"]
+    A["AI agents<br/>Copilot, Claude, Codex,<br/>Grok, Hermes, OpenClaw, Devin CLI"] -- lifecycle hooks --> D["Companion service<br/>(runs in the background)"]
     B["Settings<br/>127.0.0.1:4667"] <--> D
     D -- USB serial or local Wi-Fi --> E["ESP32 companion<br/>(firmware + character pack)"]
 ```
@@ -416,7 +416,7 @@ In Settings, expand **Finish connecting your agents** to see outstanding steps.
 Select **Open setup guides** to continue. The app distinguishes installed hooks
 from agent approval and received activity.
 
-The guides check all six supported agents automatically. Run the displayed test
+The guides check all supported agents automatically. Run the displayed test
 task in the agent. The guide updates when Agent Buddy receives real activity
 and the required approval is complete.
 
@@ -490,6 +490,13 @@ isn't running, your agents still work.
 | Grok Build | `~/.grok/hooks/agent-companion.json` | None |
 | Hermes Agent | `~/.hermes/config.yaml` (Windows: `%LOCALAPPDATA%\hermes\config.yaml`) | Approve each hook the first time Hermes runs it |
 | OpenClaw | A plugin registered with the `openclaw` CLI | Restart the OpenClaw Gateway |
+| Devin CLI (local sessions) | `~/.config/devin/config.json` (Windows: `%APPDATA%\devin\config.json`) | Restart Devin CLI; use `/hooks` to verify |
+
+Devin requests permission in the CLI, not on the Buddy. Devin Cloud sessions
+(including `devin --cloud`) are not monitored. Devin imports Claude Code hooks by
+default, which can produce a second badge if both hook sets are installed. To
+prevent that, set `read_config_from.claude` to `false` in Devin's config and
+restart Devin. This also disables Devin's other Claude configuration imports.
 
 The **Agents** tab in Settings lists every supported agent with its version and
 hook status. An agent that drives the display is highlighted.
@@ -704,7 +711,7 @@ shows each character that you can install, with the current one marked
 **Installed**.
 
 The app and release archives include **Blobby**, **Copilot**, **OpenClaw**,
-**Claude**, and **Grok**. Blobby has selectable **Stable** and **Insiders**
+**Claude**, **Grok**, and **Devin**. Blobby has selectable **Stable** and **Insiders**
 appearances and 17 hats/accessories; the choice updates the desktop and device
 without reinstalling the character pack. For more characters, see the website's
 [Characters page](https://getagentbuddy.com/characters.html): download a
@@ -726,7 +733,7 @@ Or switch from the command line:
 
 ```bash
 npm run character                     # List the characters you can install
-npm run character blobby              # Install Blobby (or copilot, claude, grok, openclaw)
+npm run character blobby              # Install Blobby (or copilot, claude, grok, openclaw, devin)
 npm run character path/to/pack.acpk   # Add a pack and install it
 ```
 

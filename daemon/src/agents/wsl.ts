@@ -10,7 +10,7 @@ import type {AgentContext, AgentLocation, AgentLocations} from './types.js';
 // agents' files in each distribution through \\wsl$\<distribution>.
 
 // The agents that a distribution can have. OpenClaw's plugin cannot reach a Windows named pipe.
-const wslCommands = ['copilot', 'claude', 'codex', 'grok', 'hermes', 'openclaw'] as const;
+const wslCommands = ['copilot', 'claude', 'codex', 'grok', 'hermes', 'openclaw', 'devin'] as const;
 
 export interface WslProbe {
   home: string;
